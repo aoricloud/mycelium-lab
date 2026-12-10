@@ -27,8 +27,6 @@
 //!
 //! Des `Vec`, des boucles dans un ordre fixe, `+ - * /` et `sqrt` : le même résultat, bit à bit, sur toutes les machines.
 
-#![allow(unused_imports, unused_variables, unused_mut, dead_code)]
-
 use crate::colonie3d::{Colonie3d, Segment3d};
 use crate::nuage::{Droite, ErreurAjustement, Point, ajuster};
 
@@ -49,12 +47,22 @@ pub struct Cavite3d {
 impl Cavite3d {
     /// La cavité d'une colonie : les cases que son substrat ne bloque pas.
     pub fn de(colonie: &Colonie3d) -> Cavite3d {
-        todo!()
+        let substrat = colonie.substrat();
+        let (largeur, hauteur, profondeur) = (substrat.largeur(), substrat.hauteur(), substrat.profondeur());
+        let mut libres = Vec::with_capacity(largeur * hauteur * profondeur);
+        for z in 0..profondeur {
+            for y in 0..hauteur {
+                for x in 0..largeur {
+                    libres.push(!substrat.est_bloquee(x, y, z));
+                }
+            }
+        }
+        Cavite3d { largeur, hauteur, profondeur, libres }
     }
 
     /// Le nombre de cases libres.
     pub fn cases_libres(&self) -> usize {
-        todo!()
+        self.libres.iter().filter(|&&libre| libre).count()
     }
 
     /// La densité `ρ` de ces segments : partant de `0.0`, la somme, dans l'ordre des segments, de leurs longueurs
@@ -66,7 +74,39 @@ impl Cavite3d {
     /// ou tombe dans une case bloquée (la règle du plancher ; une extrémité posée sur la face haute de la boîte n'a pas
     /// de case, et n'est pas refusée pour cela).
     pub fn densite(&self, segments: &[Segment3d]) -> Option<f64> {
-        todo!()
+        let libres = self.cases_libres();
+        let bien_formee = self
+            .largeur
+            .checked_mul(self.hauteur)
+            .and_then(|surface| surface.checked_mul(self.profondeur))
+            .is_some_and(|n| n == self.libres.len());
+        if !bien_formee || libres == 0 {
+            return None;
+        }
+        let dimensions = [self.largeur, self.hauteur, self.profondeur];
+        // Une extrémité est valable si elle est dans la boîte fermée et dans une case libre ; la face haute n'a pas de
+        // case et n'est pas refusée.
+        let extremite_valable = |point: [f64; 3]| {
+            let mut cases = [0usize; 3];
+            for axe in 0..3 {
+                if !(0.0..=dimensions[axe] as f64).contains(&point[axe]) {
+                    return false;
+                }
+                cases[axe] = point[axe].floor() as usize;
+            }
+            if (0..3).any(|axe| cases[axe] >= dimensions[axe]) {
+                return true;
+            }
+            self.libres[(cases[2] * self.hauteur + cases[1]) * self.largeur + cases[0]]
+        };
+        let mut somme = 0.0;
+        for s in segments {
+            if !(extremite_valable([s.x0, s.y0, s.z0]) && extremite_valable([s.x1, s.y1, s.z1])) {
+                return None;
+            }
+            somme += s.longueur();
+        }
+        Some(somme / libres as f64)
     }
 }
 
@@ -134,17 +174,41 @@ impl Nuage3d {
     ///    `Refus("densité : absente, nulle ou non finie")` ;
     /// 5. sinon, le point `(graine, pas, densite, k, noeuds)`.
     pub fn ranger(&mut self, graine: u64, pas: u32, densite: Option<f64>, issue: Result<(f64, usize), Raison3d>) {
-        todo!()
+        let refus = |texte: &str| Raison3d::Refus(texte.to_string());
+        let (raideur, noeuds) = match issue {
+            Err(raison) => return self.ecartes.push(Ecarte3d { graine, pas, raison }),
+            Ok(couple) => couple,
+        };
+        let raison = if raideur == 0.0 {
+            Raison3d::NeTraversePas
+        } else if !(raideur.is_finite() && raideur > 0.0) {
+            refus("raideur : un nombre fini strictement positif est attendu")
+        } else {
+            match densite {
+                Some(rho) if rho.is_finite() && rho > 0.0 => {
+                    return self.points.push(Point { graine, pas, densite: rho, raideur, noeuds });
+                }
+                _ => refus("densité : absente, nulle ou non finie"),
+            }
+        };
+        self.ecartes.push(Ecarte3d { graine, pas, raison });
     }
 
     /// Les comptes : les points, et les colonies écartées par raison.
     pub fn comptes(&self) -> Comptes3d {
-        todo!()
+        let compte = |f: fn(&Raison3d) -> bool| self.ecartes.iter().filter(|e| f(&e.raison)).count();
+        Comptes3d {
+            retenus: self.points.len(),
+            ne_traversent_pas: compte(|r| matches!(r, Raison3d::NeTraversePas)),
+            trop_grandes: compte(|r| matches!(r, Raison3d::TropGrande { .. })),
+            mecanismes: compte(|r| matches!(r, Raison3d::Mecanisme)),
+            refus: compte(|r| matches!(r, Raison3d::Refus(_))),
+        }
     }
 
     /// Les paires `(ρ, K)` des points, dans leur ordre.
     pub fn paires(&self) -> Vec<(f64, f64)> {
-        todo!()
+        self.points.iter().map(|p| (p.densite, p.raideur)).collect()
     }
 
     /// La droite `log K = ordonnee + pente · log ρ` des points : [`crate::nuage::ajuster`] de [`Nuage3d::paires`].
@@ -153,6 +217,6 @@ impl Nuage3d {
     ///
     /// Celles de [`crate::nuage::ajuster`].
     pub fn droite(&self) -> Result<Droite, ErreurAjustement> {
-        todo!()
+        ajuster(&self.paires())
     }
 }
