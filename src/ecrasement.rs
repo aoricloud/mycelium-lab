@@ -65,8 +65,6 @@
 //! le même résultat, bit à bit, sur toutes les machines. L'ordre de chaque opération qui change un arrondi est dit dans la
 //! doc de la fonction qui la fait.
 
-#![allow(unused_imports, unused_variables, unused_mut, dead_code)]
-
 use std::collections::BTreeMap;
 
 use crate::anastomose3d::Index3d;
@@ -88,7 +86,7 @@ pub const HYPHE: Hyphe3d = Hyphe3d { ea: 22.9, ei: 18.3 / 49.0, gj: 18.3 / 49.0 
 
 /// Une raideur en µN par case, en newtons par mètre : `k / CASE_EN_MICROMETRES` (1 µN/µm = 1 N/m).
 pub fn en_newtons_par_metre(k: f64) -> f64 {
-    todo!()
+    k / CASE_EN_MICROMETRES
 }
 
 /// Les raideurs de toutes les poutres d'une colonie : `ea` en force, `ei` et `gj` en force fois une case au carré.
@@ -146,7 +144,15 @@ impl Plaques {
     /// `profondeur − epaisseur ≤ k < profondeur`, `Aucune` sinon (`NaN` compris). Les deux comparaisons se font en `f64`
     /// sur des entiers exacts. Suppose les plaques valides ([`Plaques::verifier`]) : elles ne se chevauchent pas.
     pub fn plaque(&self, z: f64) -> Plaque {
-        todo!()
+        let k = z.floor();
+        let (profondeur, epaisseur) = (f64::from(self.profondeur), f64::from(self.epaisseur));
+        if (0.0..epaisseur).contains(&k) {
+            Plaque::Bas
+        } else if (profondeur - epaisseur..profondeur).contains(&k) {
+            Plaque::Haut
+        } else {
+            Plaque::Aucune
+        }
     }
 
     /// Vérifie les plaques : au moins une couche chacune, et pas plus de la moitié de la boîte chacune (`2 · epaisseur
@@ -156,7 +162,13 @@ impl Plaques {
     ///
     /// [`ErreurReseau3d::DonneeInvalide`] sinon.
     pub fn verifier(&self) -> Result<(), ErreurReseau3d> {
-        todo!()
+        if self.epaisseur == 0 {
+            return Err(ErreurReseau3d::DonneeInvalide("plaques : au moins une couche chacune"));
+        }
+        if 2 * u64::from(self.epaisseur) > u64::from(self.profondeur) {
+            return Err(ErreurReseau3d::DonneeInvalide("plaques : pas plus de la moitié de la boîte chacune"));
+        }
+        Ok(())
     }
 }
 
@@ -177,7 +189,7 @@ pub struct Reseau3d {
 impl Reseau3d {
     /// Le nombre de ponts : les poutres d'origine [`Origine::Pont`].
     pub fn ponts(&self) -> usize {
-        todo!()
+        self.origines.iter().filter(|origine| matches!(origine, Origine::Pont(_))).count()
     }
 }
 
@@ -215,7 +227,11 @@ pub enum ErreurReseau3d {
 
 impl From<ErreurPoutres3d> for ErreurReseau3d {
     fn from(erreur: ErreurPoutres3d) -> Self {
-        todo!()
+        match erreur {
+            ErreurPoutres3d::Mecanisme => ErreurReseau3d::Mecanisme,
+            ErreurPoutres3d::DonneeInvalide(texte) => ErreurReseau3d::DonneeInvalide(texte),
+            ErreurPoutres3d::TropGrand { termes_de_l } => ErreurReseau3d::TropGrand { termes_de_l },
+        }
     }
 }
 
@@ -223,7 +239,11 @@ impl From<ErreurPoutres3d> for ErreurReseau3d {
 /// `Mecanisme`, `DonneeInvalide(texte)` donne `Refus(texte)`.
 impl From<ErreurReseau3d> for Raison3d {
     fn from(erreur: ErreurReseau3d) -> Self {
-        todo!()
+        match erreur {
+            ErreurReseau3d::TropGrand { termes_de_l } => Raison3d::TropGrande { termes_de_l },
+            ErreurReseau3d::Mecanisme => Raison3d::Mecanisme,
+            ErreurReseau3d::DonneeInvalide(texte) => Raison3d::Refus(texte.to_string()),
+        }
     }
 }
 
@@ -248,7 +268,49 @@ impl From<ErreurReseau3d> for Raison3d {
 /// [`Colonie3d::nb_anastomoses`]. Le noyau arrête l'apex dont la recherche trouve un segment : un segment dont la
 /// recherche rejouée trouve quelque chose est donc le dernier de son apex.
 pub fn contacts(colonie: &Colonie3d) -> Vec<Contact> {
-    todo!()
+    let scenario = colonie.scenario();
+    let Some(reglage) = scenario.anastomose else { return Vec::new() };
+    let (largeur, hauteur, profondeur) = (scenario.largeur as f64, scenario.hauteur as f64, scenario.profondeur as f64);
+    let a_des_obstacles = !scenario.obstacles.is_empty();
+    let substrat = colonie.substrat();
+    let mut index =
+        Index3d::nouveau(scenario.largeur as usize, scenario.hauteur as usize, scenario.profondeur as usize);
+    let mut trouves = Vec::new();
+    for (pointe, s) in colonie.segments().iter().enumerate() {
+        index.ajouter(*s);
+        let arrivee = (s.x1, s.y1, s.z1);
+        let cible = if a_des_obstacles {
+            // Comme le noyau : un candidat que sépare un obstacle est écarté, et la recherche continue.
+            index.chercher_si(arrivee, s.apex, s.temps, &reglage, |_, (qx, qy, qz)| {
+                let q = (qx.clamp(0.0, largeur), qy.clamp(0.0, hauteur), qz.clamp(0.0, profondeur));
+                traverser_3d(substrat, arrivee, q) == Traversee3d::Libre
+            })
+        } else {
+            index.chercher(arrivee, s.apex, s.temps, &reglage)
+        };
+        if let Some(cible) = cible {
+            trouves.push(Contact { pointe, cible });
+        }
+    }
+    trouves
+}
+
+/// Le nœud de coordonnées `(x, y, z)` : l'existant s'il est égal bit à bit (`-0.0` compte comme `0.0`), sinon un nouveau
+/// qui garde ces coordonnées telles quelles.
+fn noeud_en(noeuds: &mut Vec<Noeud3d>, rang: &mut BTreeMap<(u64, u64, u64), usize>, x: f64, y: f64, z: f64) -> usize {
+    let cle = ((x + 0.0).to_bits(), (y + 0.0).to_bits(), (z + 0.0).to_bits());
+    *rang.entry(cle).or_insert_with(|| {
+        noeuds.push(Noeud3d { x, y, z });
+        noeuds.len() - 1
+    })
+}
+
+/// Le nœud dans lequel le nœud `i` a fondu (lui-même s'il n'a pas fondu).
+fn representant(fondus: &[usize], mut i: usize) -> usize {
+    while fondus[i] != i {
+        i = fondus[i];
+    }
+    i
 }
 
 /// Le réseau de poutres des `segments`, avec la fonte de [`COURT`] : [`extraire_avec`]`(…, COURT)`.
@@ -262,7 +324,7 @@ pub fn extraire(
     hyphe: Hyphe3d,
     plaques: Plaques,
 ) -> Result<Reseau3d, ErreurReseau3d> {
-    todo!()
+    extraire_avec(segments, contacts, hyphe, plaques, COURT)
 }
 
 /// Le réseau de poutres des `segments` : une poutre par segment, coupée aux points de contact de `contacts`, un pont par
@@ -317,7 +379,120 @@ pub fn extraire_avec(
     plaques: Plaques,
     court: f64,
 ) -> Result<Reseau3d, ErreurReseau3d> {
-    todo!()
+    let invalide = ErreurReseau3d::DonneeInvalide;
+    let normal_positif = |v: f64| v.is_normal() && v > 0.0;
+    if !(normal_positif(hyphe.ea) && normal_positif(hyphe.ei) && normal_positif(hyphe.gj)) {
+        return Err(invalide("hyphe : ea, ei et gj doivent être des nombres normaux strictement positifs"));
+    }
+    if !(court.is_finite() && court >= 0.0) {
+        return Err(invalide("court : un nombre fini, positif ou nul, est attendu"));
+    }
+    plaques.verifier()?;
+    for s in segments {
+        if ![s.x0, s.y0, s.z0, s.x1, s.y1, s.z1].iter().all(|v| v.abs() <= 1e50) {
+            return Err(invalide("segment : coordonnée non finie ou de plus de 1e50"));
+        }
+        let (dx, dy, dz) = (s.x1 - s.x0, s.y1 - s.y0, s.z1 - s.z0);
+        if !((dx * dx + dy * dy) + dz * dz).is_normal() {
+            return Err(invalide("segment : longueur nulle, ou si courte que son carré n'est plus un nombre normal"));
+        }
+    }
+    for c in contacts {
+        if c.pointe >= segments.len() || c.cible >= segments.len() || c.pointe == c.cible {
+            return Err(invalide("contact : segment hors limites, ou la pointe est la cible"));
+        }
+    }
+
+    // 1. Les nœuds des segments : le début, puis la fin de chacun.
+    let (mut noeuds, mut rang) = (Vec::new(), BTreeMap::new());
+    let mut bouts = Vec::with_capacity(segments.len());
+    for s in segments {
+        let debut = noeud_en(&mut noeuds, &mut rang, s.x0, s.y0, s.z0);
+        let fin = noeud_en(&mut noeuds, &mut rang, s.x1, s.y1, s.z1);
+        bouts.push((debut, fin));
+    }
+
+    // 2. Les contacts : le point d'arrivée de chaque pont, à la position `t` (de 0 à 1) le long du segment visé.
+    let mut coupes: Vec<Vec<(f64, usize)>> = vec![Vec::new(); segments.len()];
+    let mut ponts = Vec::with_capacity(contacts.len());
+    for (numero, c) in contacts.iter().enumerate() {
+        let (pointe, cible) = (&segments[c.pointe], &segments[c.cible]);
+        let (dx, dy, dz) = (cible.x1 - cible.x0, cible.y1 - cible.y0, cible.z1 - cible.z0);
+        let carre = (dx * dx + dy * dy) + dz * dz;
+        let t = ((((pointe.x1 - cible.x0) * dx + (pointe.y1 - cible.y0) * dy) + (pointe.z1 - cible.z0) * dz) / carre)
+            .clamp(0.0, 1.0);
+        let arrivee = if t == 0.0 {
+            bouts[c.cible].0
+        } else if t == 1.0 {
+            bouts[c.cible].1
+        } else {
+            let coupe = noeud_en(&mut noeuds, &mut rang, cible.x0 + t * dx, cible.y0 + t * dy, cible.z0 + t * dz);
+            coupes[c.cible].push((t, coupe));
+            coupe
+        };
+        ponts.push((arrivee, bouts[c.pointe].1, Origine::Pont(numero)));
+    }
+
+    // 3. Les poutres : les morceaux de chaque segment, de son début à sa fin, puis les ponts.
+    let mut poutres = Vec::with_capacity(segments.len() + 2 * contacts.len());
+    for (k, &(debut, fin)) in bouts.iter().enumerate() {
+        coupes[k].sort_by(|p, q| p.0.total_cmp(&q.0));
+        let mut precedent = debut;
+        for suivant in coupes[k].iter().map(|coupe| coupe.1).chain([fin]) {
+            poutres.push((precedent, suivant, Origine::Segment(k)));
+            precedent = suivant;
+        }
+    }
+    poutres.extend(ponts);
+
+    // 4. La plaque de chaque nœud, sur sa position d'origine.
+    let mut plaque_de: Vec<Plaque> = noeuds.iter().map(|n| plaques.plaque(n.z)).collect();
+
+    // 5. La fonte : tant qu'une poutre est plus courte que `court`, un de ses deux nœuds fond dans l'autre.
+    let mut fondus: Vec<usize> = (0..noeuds.len()).collect();
+    let mut une_a_fondu = true;
+    while une_a_fondu {
+        une_a_fondu = false;
+        for &(a, b, origine) in &poutres {
+            let (a, b) = (representant(&fondus, a), representant(&fondus, b));
+            if a == b {
+                continue;
+            }
+            let (na, nb) = (noeuds[a], noeuds[b]);
+            let (dx, dy, dz) = (nb.x - na.x, nb.y - na.y, nb.z - na.z);
+            if ((dx * dx + dy * dy) + dz * dz).sqrt() < court {
+                // La pointe d'un pont (`b`) rejoint son arrivée (`a`) ; ailleurs, le nœud le plus récent rejoint le plus ancien.
+                let (reste, fond) = if matches!(origine, Origine::Pont(_)) || a < b { (a, b) } else { (b, a) };
+                match (plaque_de[reste], plaque_de[fond]) {
+                    (Plaque::Aucune, heritee) => plaque_de[reste] = heritee,
+                    (_, Plaque::Aucune) => {}
+                    (gardee, heritee) if gardee == heritee => {}
+                    _ => return Err(invalide("fonte : un nœud hériterait des deux plaques")),
+                }
+                fondus[fond] = reste;
+                une_a_fondu = true;
+            }
+        }
+    }
+
+    // 6. Les nœuds qui restent, renumérotés dans l'ordre ; une poutre dont les deux bouts n'en font plus qu'un disparaît.
+    let mut nouveau = vec![usize::MAX; noeuds.len()];
+    let mut graphe = Reseau3d { noeuds: Vec::new(), poutres: Vec::new(), origines: Vec::new(), plaques: Vec::new() };
+    for (i, noeud) in noeuds.iter().enumerate() {
+        if fondus[i] == i {
+            nouveau[i] = graphe.noeuds.len();
+            graphe.noeuds.push(*noeud);
+            graphe.plaques.push(plaque_de[i]);
+        }
+    }
+    for &(a, b, origine) in &poutres {
+        let (a, b) = (nouveau[representant(&fondus, a)], nouveau[representant(&fondus, b)]);
+        if a != b {
+            graphe.poutres.push(Poutre3d { a, b, ea: hyphe.ea, ei: hyphe.ei, gj: hyphe.gj });
+            graphe.origines.push(origine);
+        }
+    }
+    Ok(graphe)
 }
 
 /// Le réseau sans ses branches pendantes : tant qu'un nœud **hors des plaques** (`Plaque::Aucune`) a une poutre ou
@@ -335,7 +510,63 @@ pub fn extraire_avec(
 /// [`ErreurReseau3d::DonneeInvalide`] : `plaques` ou `origines` qui n'ont pas la longueur de `noeuds` ou de `poutres` ;
 /// une poutre dont un indice sort de la liste, ou dont les deux bouts sont le même nœud.
 pub fn elaguer(graphe: &Reseau3d) -> Result<Reseau3d, ErreurReseau3d> {
-    todo!()
+    let invalide = ErreurReseau3d::DonneeInvalide;
+    let n = graphe.noeuds.len();
+    if graphe.plaques.len() != n || graphe.origines.len() != graphe.poutres.len() {
+        return Err(invalide("graphe : plaques ou origines qui n'ont pas la longueur des nœuds ou des poutres"));
+    }
+    if graphe.poutres.iter().any(|p| p.a >= n || p.b >= n || p.a == p.b) {
+        return Err(invalide(
+            "graphe : une poutre dont un indice sort de la liste, ou dont les deux bouts sont le même nœud",
+        ));
+    }
+    // Pour chaque nœud, les poutres qui s'y attachent (un bout chacune), et son degré dans l'ensemble des nœuds gardés.
+    let mut attaches: Vec<Vec<usize>> = vec![Vec::new(); n];
+    for (k, p) in graphe.poutres.iter().enumerate() {
+        attaches[p.a].push(k);
+        attaches[p.b].push(k);
+    }
+    let mut degre: Vec<usize> = attaches.iter().map(Vec::len).collect();
+    let libre = |i: usize| graphe.plaques[i] == Plaque::Aucune;
+    // Un nœud libre de moins de deux poutres est retiré aussitôt marqué ; ses voisins perdent une poutre quand on le traite.
+    let mut gardes = vec![true; n];
+    let mut a_traiter = Vec::new();
+    for i in 0..n {
+        if libre(i) && degre[i] < 2 {
+            gardes[i] = false;
+            a_traiter.push(i);
+        }
+    }
+    while let Some(i) = a_traiter.pop() {
+        for &k in &attaches[i] {
+            let p = &graphe.poutres[k];
+            let autre = if p.a == i { p.b } else { p.a };
+            if gardes[autre] {
+                degre[autre] -= 1;
+                if libre(autre) && degre[autre] < 2 {
+                    gardes[autre] = false;
+                    a_traiter.push(autre);
+                }
+            }
+        }
+    }
+    // Les nœuds gardés, renumérotés dans l'ordre ; les poutres dont aucun bout n'est retiré.
+    let mut nouveau = vec![usize::MAX; n];
+    let mut elague = Reseau3d { noeuds: Vec::new(), poutres: Vec::new(), origines: Vec::new(), plaques: Vec::new() };
+    for i in 0..n {
+        if gardes[i] {
+            nouveau[i] = elague.noeuds.len();
+            elague.noeuds.push(graphe.noeuds[i]);
+            elague.plaques.push(graphe.plaques[i]);
+        }
+    }
+    for (p, origine) in graphe.poutres.iter().zip(&graphe.origines) {
+        if gardes[p.a] && gardes[p.b] {
+            elague.poutres.push(Poutre3d { a: nouveau[p.a], b: nouveau[p.b], ..*p });
+            elague.origines.push(*origine);
+        }
+    }
+    Ok(elague)
 }
 
 /// L'essai entre deux plaques : les nœuds de la plaque du bas sont encastrés, ceux de la plaque du haut déplacés de
@@ -367,7 +598,83 @@ pub fn elaguer(graphe: &Reseau3d) -> Result<Reseau3d, ErreurReseau3d> {
 /// - [`ErreurReseau3d::Mecanisme`] : le réseau est un mécanisme (un morceau qui ne touche aucune plaque, par exemple),
 ///   ou trop mal conditionné pour qu'on l'en distingue.
 pub fn pousser(graphe: &Reseau3d, delta: f64) -> Result<Poussee3d, ErreurReseau3d> {
-    todo!()
+    let invalide = ErreurReseau3d::DonneeInvalide;
+    if !delta.is_normal() {
+        return Err(invalide("delta : un nombre normal (ni nul, ni non fini, ni sous-normal) est attendu"));
+    }
+    if graphe.plaques.len() != graphe.noeuds.len() {
+        return Err(invalide("graphe : une plaque par nœud est attendue"));
+    }
+    let de_la_plaque =
+        |plaque: Plaque| -> Vec<usize> { (0..graphe.noeuds.len()).filter(|&i| graphe.plaques[i] == plaque).collect() };
+    let (tenus, pousses) = (de_la_plaque(Plaque::Bas), de_la_plaque(Plaque::Haut));
+    let mut poussee =
+        Poussee3d { raideur: 0.0, energie: 0.0, tenus: tenus.len(), pousses: pousses.len(), solution: None };
+    if tenus.is_empty() || pousses.is_empty() {
+        return Ok(poussee);
+    }
+    for p in &graphe.poutres {
+        let (longueur, _) = longueur_et_direction(&graphe.noeuds, p.a, p.b)?;
+        if !(longueur * longueur * longueur).is_normal() {
+            return Err(invalide("poutre : le cube de sa longueur n'est pas un nombre normal"));
+        }
+    }
+    // Les nœuds qu'un chemin de poutres relie à un nœud tenu, par un parcours en largeur.
+    let mut voisins: Vec<Vec<usize>> = vec![Vec::new(); graphe.noeuds.len()];
+    for p in &graphe.poutres {
+        voisins[p.a].push(p.b);
+        voisins[p.b].push(p.a);
+    }
+    let mut atteint = vec![false; graphe.noeuds.len()];
+    let mut file = Vec::new();
+    for &i in &tenus {
+        atteint[i] = true;
+        file.push(i);
+    }
+    while let Some(i) = file.pop() {
+        for &j in &voisins[i] {
+            if !atteint[j] {
+                atteint[j] = true;
+                file.push(j);
+            }
+        }
+    }
+    if !pousses.iter().any(|&i| atteint[i]) {
+        return Ok(poussee);
+    }
+    let mut appuis = Vec::with_capacity(6 * (tenus.len() + pousses.len()));
+    for &noeud in &tenus {
+        appuis.extend((0..6).map(|axe| Appui { noeud, axe, valeur: 0.0 }));
+    }
+    for &noeud in &pousses {
+        appuis.extend((0..6).map(|axe| Appui { noeud, axe, valeur: if axe == 2 { -delta } else { 0.0 } }));
+    }
+    let solution = poutres3d::resoudre(&graphe.noeuds, &graphe.poutres, &appuis, &[])?;
+    let mut force = 0.0;
+    for &noeud in &pousses {
+        force -= solution.reactions[6 * noeud + 2];
+    }
+    poussee.raideur = force / delta;
+    poussee.energie = solution.energie;
+    // Un `delta` ou des raideurs extrêmes font déborder (`inf`, `NaN`) ou s'effacer un résultat : on le refuse plutôt que
+    // de rendre un nombre faux.
+    let finis = |v: &[f64]| v.iter().all(|x| x.is_finite());
+    let efforts_finis = solution.efforts.iter().all(|e| {
+        finis(&e.extremites)
+            && finis(&e.flexion_a)
+            && finis(&e.flexion_b)
+            && e.normal.is_finite()
+            && e.torsion.is_finite()
+            && e.energie.is_finite()
+    });
+    let tout_est_fini = finis(&solution.deplacements) && finis(&solution.reactions) && efforts_finis;
+    if !(tout_est_fini && force.is_normal() && poussee.raideur.is_normal() && poussee.energie.is_normal()) {
+        return Err(invalide(
+            "résultat hors de la plage normale de f64 : delta, ea, ei ou gj trop grand ou trop petit",
+        ));
+    }
+    poussee.solution = Some(solution);
+    Ok(poussee)
 }
 
 /// Ce que rend [`ecraser`] : la taille du réseau entier, le réseau élagué et l'essai.
@@ -392,5 +699,16 @@ pub struct Ecrasement {
 ///
 /// Celles de [`extraire`], [`elaguer`] et [`pousser`], dans cet ordre.
 pub fn ecraser(colonie: &Colonie3d, hyphe: Hyphe3d, epaisseur: u32, delta: f64) -> Result<Ecrasement, ErreurReseau3d> {
-    todo!()
+    let trouves = contacts(colonie);
+    let plaques = Plaques { profondeur: colonie.scenario().profondeur, epaisseur };
+    let entier = extraire(colonie.segments(), &trouves, hyphe, plaques)?;
+    let graphe = elaguer(&entier)?;
+    let poussee = pousser(&graphe, delta)?;
+    Ok(Ecrasement {
+        contacts: trouves.len(),
+        noeuds_entiers: entier.noeuds.len(),
+        poutres_entieres: entier.poutres.len(),
+        graphe,
+        poussee,
+    })
 }
