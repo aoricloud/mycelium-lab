@@ -22,6 +22,9 @@
 //!   recherche du segment d'un autre apex le plus proche) ;
 //! - [`anastomose3d`] : l'anastomose en volume (la distance d'un point à un segment, l'index des segments en cases de
 //!   côté 1 et la recherche du segment d'un autre apex le plus proche) — l'étape 24 ;
+//! - [`creux`] : le solveur linéaire creux du calcul de raideur en volume (Cholesky d'une matrice creuse renumérotée
+//!   par le degré minimal, factorisation symbolique et plafond, la mise à l'échelle et le mécanisme de [`systeme`]) —
+//!   l'étape 29 (M4) ;
 //! - [`croissance`] : apex, marche persistante, ramification ;
 //! - [`cube`] : le scénario du cube et sa simulation, l'étape 18 : une couche à part, elle ne change rien au plan
 //!   2D ;
@@ -46,6 +49,8 @@
 //!   l'étape 13 (M3) : une couche à part, elle ne change rien au noyau de la simulation ;
 //! - [`poutres`] : le calcul de raideur d'un réseau de poutres à nœuds rigides (étirement et flexion, trois degrés de
 //!   liberté par nœud) — l'étape 14 (M3) : une couche à part aussi ;
+//! - [`poutres3d`] : le calcul de raideur d'un réseau de poutres à nœuds rigides en volume (étirement, flexion et
+//!   torsion, six degrés de liberté par nœud), résolu par [`creux`] — l'étape 29 (M4) : une couche à part ;
 //! - [`reseau`] : le réseau de poutres d'une colonie (ses segments, plus un pont par anastomose) et l'essai de poussée qui
 //!   en donne la raideur entre deux bords — l'étape 15 (M3) : une couche à part, elle ne change rien au noyau de la
 //!   simulation ;
@@ -65,6 +70,7 @@ pub mod anastomose3d;
 pub mod calage;
 pub mod colonie3d;
 pub mod contact3d;
+pub mod creux;
 pub mod croissance;
 pub mod cube;
 pub mod direction3d;
@@ -77,6 +83,7 @@ pub mod moule3d;
 pub mod nuage;
 pub mod piece;
 pub mod poutres;
+pub mod poutres3d;
 pub mod raideur;
 pub mod releves;
 pub mod reseau;
