@@ -56,6 +56,11 @@
 //!   simulation ;
 //! - [`nuage`] : la raideur selon la densité : la densité d'une colonie, le nuage de beaucoup de colonies et l'ajustement
 //!   en échelle logarithmique — l'étape 17 (M4) : une couche à part, elle ne change rien au noyau de la simulation ;
+//! - [`ecrasement`] : le réseau de poutres d'une colonie en volume (ses segments, un pont par anastomose, la fonte des
+//!   poutres trop courtes, l'élagage des branches pendantes) et l'essai entre deux plaques qui en donne la raideur —
+//!   l'étape 30 (M4) : une couche à part, elle ne change rien au noyau de la colonie ;
+//! - [`nuage3d`] : la raideur selon la densité en volume : la densité d'une colonie dans sa cavité, le nuage de beaucoup
+//!   de colonies et ses comptes ; la droite est celle de [`nuage`] — l'étape 30 (M4) : une couche à part aussi ;
 //! - [`tropisme`] : le chimiotropisme (un virage de la pointe vers le côté où il y a plus de nutriments) et le
 //!   thigmotropisme (ce qu'une pointe fait à son contact avec un obstacle) ;
 //! - [`vitrine_colonie3d`] : la colonie en volume pilotée par des nombres seulement (choix de la scène parmi neuf,
@@ -74,6 +79,7 @@ pub mod creux;
 pub mod croissance;
 pub mod cube;
 pub mod direction3d;
+pub mod ecrasement;
 pub mod empreinte;
 pub mod grille;
 pub mod image;
@@ -81,6 +87,7 @@ pub mod mesures;
 pub mod moule;
 pub mod moule3d;
 pub mod nuage;
+pub mod nuage3d;
 pub mod piece;
 pub mod poutres;
 pub mod poutres3d;
