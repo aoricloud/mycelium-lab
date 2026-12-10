@@ -67,11 +67,8 @@
 //!
 //! Comme [`crate::poutres`] : `+ - * /` et `sqrt` seulement, des boucles dans un ordre fixe, aucune `HashMap`.
 
-// Le contrat : les corps publics sont à écrire (`todo!()`) ; ces tolérances partent avec eux.
-#![allow(dead_code, unused_variables, unused_mut)]
-
-use crate::creux::{ErreurCreuse, MatriceCreuse, Renumerotation, Statistiques};
-use crate::raideur::{Appui, Charge, ErreurRaideur};
+use crate::creux::{ErreurCreuse, MatriceCreuse, Renumerotation, Statistiques, TERMES_MAX, resoudre_avec_imposes};
+use crate::raideur::{Appui, Charge, ErreurRaideur, ranger_appuis_et_charges};
 
 /// Un nœud : ses trois coordonnées.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -111,13 +108,19 @@ pub enum ErreurPoutres3d {
 
 impl From<ErreurRaideur> for ErreurPoutres3d {
     fn from(erreur: ErreurRaideur) -> Self {
-        todo!()
+        match erreur {
+            ErreurRaideur::Mecanisme => ErreurPoutres3d::Mecanisme,
+            ErreurRaideur::DonneeInvalide(texte) => ErreurPoutres3d::DonneeInvalide(texte),
+        }
     }
 }
 
 impl From<ErreurCreuse> for ErreurPoutres3d {
     fn from(erreur: ErreurCreuse) -> Self {
-        todo!()
+        match erreur {
+            ErreurCreuse::Mecanisme => ErreurPoutres3d::Mecanisme,
+            ErreurCreuse::TropGrand { termes_de_l } => ErreurPoutres3d::TropGrand { termes_de_l },
+        }
     }
 }
 
@@ -166,13 +169,47 @@ pub type Matrice12 = [[f64; 12]; 12];
 ///
 /// [`ErreurPoutres3d::DonneeInvalide`] pour un indice hors limites ou une longueur nulle ou non finie.
 pub fn longueur_et_direction(noeuds: &[Noeud3d], a: usize, b: usize) -> Result<(f64, [f64; 3]), ErreurPoutres3d> {
-    todo!()
+    let (Some(na), Some(nb)) = (noeuds.get(a), noeuds.get(b)) else {
+        return Err(ErreurPoutres3d::DonneeInvalide("poutre : indice de nœud hors limites"));
+    };
+    let (dx, dy, dz) = (nb.x - na.x, nb.y - na.y, nb.z - na.z);
+    let longueur = (dx * dx + dy * dy + dz * dz).sqrt();
+    if !(longueur.is_finite() && longueur > 0.0) {
+        return Err(ErreurPoutres3d::DonneeInvalide("poutre : longueur nulle ou non finie"));
+    }
+    Ok((longueur, [dx / longueur, dy / longueur, dz / longueur]))
 }
 
 /// La matrice 12 × 12 d'une poutre de direction `e` (unitaire) et de longueur `longueur`, dans le repère du réseau,
 /// pour `[u_a, v_a, w_a, θx_a, θy_a, θz_a, u_b, …, θz_b]` (voir le module). Exactement symétrique.
 pub fn matrice_de_la_poutre(e: [f64; 3], longueur: f64, ea: f64, ei: f64, gj: f64) -> Matrice12 {
-    todo!()
+    let (l, a, b, t) = (longueur, ea / longueur, ei / (longueur * longueur * longueur), gj / longueur);
+    let (b12, b6l, b4l2, b2l2) = (12.0 * b, 6.0 * b * l, 4.0 * b * l * l, 2.0 * b * l * l);
+    // `E = e eᵀ`, `P = I − e eᵀ` et `S = [e]×`, terme à terme.
+    let mut de_e = [[0.0; 3]; 3];
+    let mut de_p = [[0.0; 3]; 3];
+    for i in 0..3 {
+        for j in 0..3 {
+            de_e[i][j] = e[i] * e[j];
+            de_p[i][j] = if i == j { 1.0 - e[i] * e[j] } else { -(e[i] * e[j]) };
+        }
+    }
+    let de_s = [[0.0, -e[2], e[1]], [e[2], 0.0, -e[0]], [-e[1], e[0], 0.0]];
+    // Le triangle supérieur se calcule, bloc 3 × 3 par bloc ; le triangle inférieur en est la copie.
+    std::array::from_fn(|ligne| {
+        std::array::from_fn(|colonne| {
+            let (l, c) = if ligne <= colonne { (ligne, colonne) } else { (colonne, ligne) };
+            let (i, j) = (l % 3, c % 3);
+            match (l / 3, c / 3) {
+                (0, 0) | (2, 2) => a * de_e[i][j] + b12 * de_p[i][j],
+                (0, 2) => -(a * de_e[i][j]) - b12 * de_p[i][j],
+                (0, 1) | (0, 3) | (1, 2) => -(b6l * de_s[i][j]),
+                (1, 1) | (3, 3) => t * de_e[i][j] + b4l2 * de_p[i][j],
+                (1, 3) => -(t * de_e[i][j]) + b2l2 * de_p[i][j],
+                _ => b6l * de_s[i][j], // le bloc (2, 3)
+            }
+        })
+    })
 }
 
 /// La matrice de raideur du réseau avant tout appui : `6n × 6n` (`n` nœuds), creuse, exactement symétrique, les six
@@ -188,7 +225,82 @@ pub fn matrice_de_la_poutre(e: [f64; 3], longueur: f64, ea: f64, ei: f64, gj: f6
 /// d'abord) ; puis, poutre après poutre : `ea`, `ei` ou `gj` qui n'est pas fini et strictement positif, un indice qui
 /// sort de la liste, une longueur nulle.
 pub fn matrice_de_raideur(noeuds: &[Noeud3d], poutres: &[Poutre3d]) -> Result<MatriceCreuse, ErreurPoutres3d> {
-    todo!()
+    if noeuds.iter().any(|n| !(n.x.is_finite() && n.y.is_finite() && n.z.is_finite())) {
+        return Err(ErreurPoutres3d::DonneeInvalide("nœud : coordonnée non finie"));
+    }
+    let mut termes = Vec::with_capacity(144 * poutres.len());
+    for p in poutres {
+        let (_, _, k, ddl) = poutre_calculee(noeuds, p)?;
+        for i in 0..12 {
+            for j in 0..12 {
+                termes.push((ddl[i], ddl[j], k[i][j]));
+            }
+        }
+    }
+    // Les six inconnues du nœud `i` sont rattachées au nœud `i`.
+    let noeud_de = (0..6 * noeuds.len()).map(|ddl| ddl / 6).collect();
+    Ok(MatriceCreuse::depuis_termes(6 * noeuds.len(), &termes).avec_noeuds(noeud_de))
+}
+
+/// La poutre prête à servir, après contrôle de ses raideurs : sa longueur, sa direction, sa matrice 12 × 12 et ses douze
+/// degrés de liberté `[6a, …, 6a + 5, 6b, …, 6b + 5]`.
+fn poutre_calculee(
+    noeuds: &[Noeud3d],
+    p: &Poutre3d,
+) -> Result<(f64, [f64; 3], Matrice12, [usize; 12]), ErreurPoutres3d> {
+    if !(p.ea.is_finite() && p.ea > 0.0 && p.ei.is_finite() && p.ei > 0.0 && p.gj.is_finite() && p.gj > 0.0) {
+        return Err(ErreurPoutres3d::DonneeInvalide(
+            "poutre : ea, ei et gj doivent être finis et strictement positifs",
+        ));
+    }
+    let (longueur, e) = longueur_et_direction(noeuds, p.a, p.b)?;
+    let mut ddl = [0; 12];
+    for axe in 0..6 {
+        (ddl[axe], ddl[6 + axe]) = (6 * p.a + axe, 6 * p.b + axe);
+    }
+    Ok((longueur, e, matrice_de_la_poutre(e, longueur, p.ea, p.ei, p.gj), ddl))
+}
+
+/// Le produit scalaire de deux vecteurs de l'espace.
+fn scalaire(u: [f64; 3], v: [f64; 3]) -> f64 {
+    u[0] * v[0] + u[1] * v[1] + u[2] * v[2]
+}
+
+/// Les efforts d'une poutre : `K_e u_e` (chaque ligne sommée à partir de `0.0`, dans l'ordre des colonnes), puis l'effort
+/// normal, la torsion, les moments de flexion et l'énergie en forme fermée.
+fn efforts_de_la_poutre(
+    longueur: f64,
+    e: [f64; 3],
+    k: &Matrice12,
+    ddl: &[usize; 12],
+    p: &Poutre3d,
+    deplacements: &[f64],
+) -> Efforts3d {
+    let mut extremites = [0.0; 12];
+    for i in 0..12 {
+        for j in 0..12 {
+            extremites[i] += k[i][j] * deplacements[ddl[j]];
+        }
+    }
+    let (f_b, m_a, m_b) = (
+        [extremites[6], extremites[7], extremites[8]],
+        [extremites[3], extremites[4], extremites[5]],
+        [extremites[9], extremites[10], extremites[11]],
+    );
+    let normal = scalaire(e, f_b);
+    let torsion = scalaire(e, m_b);
+    let (t_a, t_b) = (scalaire(e, m_a), scalaire(e, m_b));
+    let mut flexion_a = [0.0; 3];
+    let mut flexion_b = [0.0; 3];
+    for axe in 0..3 {
+        flexion_a[axe] = -(m_a[axe] - t_a * e[axe]);
+        flexion_b[axe] = m_b[axe] - t_b * e[axe];
+    }
+    let (aa, ab, bb) = (scalaire(flexion_a, flexion_a), scalaire(flexion_a, flexion_b), scalaire(flexion_b, flexion_b));
+    let energie = normal * normal * longueur / (2.0 * p.ea)
+        + torsion * torsion * longueur / (2.0 * p.gj)
+        + longueur * (aa + ab + bb) / (6.0 * p.ei);
+    Efforts3d { extremites, normal, torsion, flexion_a, flexion_b, energie }
 }
 
 /// Calcule le réseau, renuméroté par le degré minimal, sous le plafond
@@ -204,7 +316,7 @@ pub fn resoudre(
     appuis: &[Appui],
     charges: &[Charge],
 ) -> Result<SolutionPoutres3d, ErreurPoutres3d> {
-    todo!()
+    resoudre_avec(noeuds, poutres, appuis, charges, Renumerotation::DegreMinimal, TERMES_MAX)
 }
 
 /// Calcule le réseau : assemble ([`matrice_de_raideur`]) ; range les appuis et les charges par
@@ -232,5 +344,19 @@ pub fn resoudre_avec(
     renumerotation: Renumerotation,
     termes_max: usize,
 ) -> Result<SolutionPoutres3d, ErreurPoutres3d> {
-    todo!()
+    let k = matrice_de_raideur(noeuds, poutres)?;
+    let (forces, imposes) = ranger_appuis_et_charges(noeuds.len(), 6, appuis, charges)?;
+    let (resolution, statistiques) = resoudre_avec_imposes(&k, &forces, &imposes, renumerotation, termes_max)?;
+    let mut efforts = Vec::with_capacity(poutres.len());
+    for p in poutres {
+        let (longueur, e, matrice, ddl) = poutre_calculee(noeuds, p)?;
+        efforts.push(efforts_de_la_poutre(longueur, e, &matrice, &ddl, p, &resolution.deplacements));
+    }
+    Ok(SolutionPoutres3d {
+        deplacements: resolution.deplacements,
+        reactions: resolution.reactions,
+        efforts,
+        energie: resolution.energie,
+        statistiques,
+    })
 }
