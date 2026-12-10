@@ -1,0 +1,15 @@
+# La pièce écrasée (étape 30) : une colonie poussée dans un cube de 16 cases de côté, depuis une spore posée au plancher,
+# puis écrasée entre deux plaques, celle du plancher (la couche z = 0) et celle du plafond (la couche z = 15).
+# La croissance et le couplage sont ceux de colonie-cube ; le thigmotropisme celui de colonie-mur (sans obstacle, il ne
+# change pas la croissance, seulement l'écriture canonique) ; l'anastomose celle de colonie-anastomose : ses ponts
+# ferment les boucles du réseau de poutres.
+# La durée : à 100 pas, 33 graines sur 40 (les graines 1 à 40) traversent la pièce, chacune par au moins 338 nœuds
+# dans la plaque du haut et 30 dans celle du bas (mesuré par le prototype de l'étape 30).
+cube 16 16 16
+substrat 1.0 0.15
+spore 8 8 0
+croissance 0.4 6 35 20
+couplage 0.1 0.5
+thigmotropisme 35
+anastomose 0.5 10
+duree 100
