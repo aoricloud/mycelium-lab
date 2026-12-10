@@ -2920,3 +2920,197 @@ paraît, et il n'y a ni pavé d'obstacle ni légende du mur.
 - les quatre scènes des moules ont des dizaines de milliers de filaments à la fin — 29 560 pour la boule, 22 914 pour
   le tore, 35 835 pour la coquille et 31 080 pour le labyrinthe, à la graine 1 —, plus lourds à dessiner que ceux des
   cinq scènes d'avant.
+
+# Le solveur creux et les poutres en volume (étape 29, marche 4 de la 3D)
+
+La marche 4 de la 3D calcule la **raideur d'une colonie en volume**. Une colonie a jusqu'à 120 000 inconnues (20 000
+nœuds, six degrés de liberté chacun) ; le solveur plein de `systeme` range `n²` nombres et coûte `n³/3` opérations : il est
+borné à quelques milliers d'inconnues. Mais une colonie est **un arbre plus quelques ponts**, et un arbre éliminé feuilles
+d'abord ne remplit rien : sa factorisation garde les termes de sa matrice. L'étape ajoute donc deux modules, le **solveur
+creux** (`src/creux.rs`) et les **poutres en volume** (`src/poutres3d.rs`), qui posent le calcul sur un réseau abstrait.
+**Rien n'est relié à la colonie** : le noyau ne connaît ni l'un ni l'autre, et la page ne montre encore rien de cette
+étape. C'est le modèle d'**Euler-Bernoulli**, linéaire, en petits déplacements : **le banc ne prédit pas la résistance
+d'un vrai matériau**.
+
+## Les nombres, et leur statut
+
+Les statuts sont ceux des étapes 13 à 15 : **lu à la source** (le nombre est dans un texte relu), **dérivé** (calculé à la
+main, recalculé en fractions exactes à part du dépôt), **choix** (décidé par ce banc). **Vérifié par le calcul** : la forme
+est la forme classique, qu'aucun texte lu ne donne en entier, et les tests la recomparent à `Tᵀ k T`.
+
+| Quoi | D'où | Statut |
+|---|---|---|
+| La matrice 12 × 12 de la poutre en volume (six degrés de liberté par nœud, section ronde) | Politechnika Warszawska, *Finite element method 1 – lecture notes : Trusses and frames*, page 10, lue par son texte ; trois termes lus avec réserve | **lu à la source** en partie ; le reste de la forme classique, **vérifié par le calcul** |
+| La même matrice, chez McGuire, Gallagher et Ziemian | aucun texte lu | **pas lus** |
+| Les algorithmes du creux : l'arbre d'élimination, le motif de `L`, la factorisation ligne par ligne | T. A. Davis, *Direct Methods for Sparse Linear Systems*, SIAM 2006, ch. 4 (`cs_etree`, `cs_ereach`, `cs_chol`) | cités de mémoire, **pas relus** |
+| Le degré minimal, le graphe quotient | George et Liu, *Computer Solution of Large Sparse Positive Definite Systems*, 1981, ch. 5 ; George et Liu, « The evolution of the minimum degree ordering algorithm », *SIAM Review* 31 (1989) | cités de mémoire, **pas relus** |
+| `GJ = EI/(1 + ν)` avec `ν` = 0,3 (la raideur en torsion d'une hyphe ronde) | aucune source lue | **choix** ; il ne sert qu'à partir de l'étape 30 : `poutres3d` prend `GJ` de l'appelant |
+| `TERMES_MAX` = 20 000 000 termes de `L` (240 Mo : un `f64` et un numéro de ligne de quatre octets par terme) | la mesure ci-dessous | **choix** |
+| Le seuil du mécanisme, 1e-12 | celui de `systeme` (`SEUIL_SINGULIER`), repris tel quel | le même que celui des étapes 13 à 15 |
+| Les 61 valeurs des cas d'école | fractions exactes, calculées à part du dépôt par deux solveurs écrits séparément (le prototype et le juge) ; les formules des consoles de l'étape 14 et `T L/GJ` | **dérivé**, sauf 7 valeurs **lues à la source** |
+
+La matrice de la poutre est donc lue **en partie** : la page 10 est lue par son texte, dont trois termes avec réserve, et
+c'est le calcul (`Tᵀ k T` pour 500 poutres et repères au hasard, la 2D, des fractions exactes) qui répond du reste.
+McGuire, Gallagher et Ziemian ne sont pas lus : aucun nombre ne s'appuie sur eux.
+
+## Ce que fait le code
+
+**Le solveur creux** (`creux`). Le même service que `systeme::resoudre_avec_imposes`, pour une matrice symétrique définie
+positive dont on ne range que les termes non nuls (`MatriceCreuse`, ses deux triangles).
+
+- **Les inconnues libres.** Comme dans `systeme`, les degrés de liberté imposés sortent du système, et leurs valeurs passent
+  au second membre (`f_l − K_li u_i`).
+- **Le degré minimal** sur le graphe des **nœuds** (l'appelant dit à quel nœud appartient chaque inconnue). Sa définition
+  fixe l'ordre, sans rien laisser au code : les sommets sont les nœuds qui ont une inconnue libre ; deux nœuds sont voisins si
+  un terme **rangé** (même nul) joint une inconnue libre de l'un à une inconnue libre de l'autre ; le degré est le nombre de
+  voisins ; à chaque pas on élimine le nœud de plus petit degré, **le plus petit numéro de nœud à égalité** ; ses voisins
+  deviennent voisins deux à deux, et les degrés sont recomptés exactement ; les inconnues du nœud éliminé prennent les rangs
+  suivants, dans l'ordre de leurs numéros (pour des poutres, l'ordre de leurs axes). Le code tient le graphe sous la forme
+  d'un graphe quotient pour ne pas ranger tout le graphe d'élimination ; un test compare son ordre à la définition écrite en
+  clair.
+- **La factorisation symbolique.** L'arbre d'élimination (l'algorithme de Liu, avec compression des chemins), puis le motif
+  de chaque ligne de `L`. Le nombre de termes de `L` est **connu avant le calcul**, et au-delà du plafond donné (`TERMES_MAX`
+  = 20 000 000 pour `poutres3d::resoudre`, diagonale comprise ; à l'égalité, le système est accepté) il est refusé en
+  `TropGrand { termes_de_l }` avant que la mémoire de `L` ne soit prise.
+- **La factorisation ligne par ligne** de la matrice mise à l'échelle, `Â = L Lᵀ` : la ligne `r` de `L` est la solution d'un
+  système triangulaire creux par les colonnes déjà calculées ; `L` est rangée par colonnes, sa diagonale à part.
+- **La mise à l'échelle et le mécanisme** sont ceux de `systeme` : on divise la ligne et la colonne `i` par `√A[i][i]`, le
+  plus petit mode est estimé par deux pas d'itération inverse, et un système dont le mode est au plus 1e-12 (ou n'est pas un
+  nombre), ou dont un pivot n'est pas strictement positif, est refusé en `Mecanisme`. **Un système singulier ne rend jamais
+  un nombre.** L'ordre des refus : une diagonale sans raideur (avant tout compte, quel que soit le plafond), puis le plafond,
+  puis le pivot et le mode.
+- **Les nombres.** Dans l'ordre naturel (`Renumerotation::Aucune`), ce sont **les nombres de `systeme`, au bit près** (les
+  déplacements, les réactions, l'énergie, le plus petit mode) : chaque opération en `f64` est celle de `systeme.rs`, dans le
+  même ordre, et sauter une soustraction qu'un zéro rendrait ne change rien. Avec le **degré minimal**, ce sont les mêmes
+  opérations sur la matrice rangée dans l'ordre de référence : les déplacements, le plus petit mode et le nombre de termes
+  de `L` sont, au bit près, ceux de l'ordre naturel appliqué à cette matrice rangée ; les réactions et l'énergie se somment
+  toujours dans l'ordre des degrés de liberté. Par rapport à l'ordre naturel de la matrice elle-même, ce sont les mêmes
+  nombres **à l'arrondi près**.
+- Seulement `+ − × ÷` et `sqrt`, des boucles dans un ordre fixe, un `BTreeSet` et des `Vec`, aucune table de hachage, ni fil
+  ni `unsafe` : le même résultat, bit à bit, sur toutes les machines.
+
+**Les poutres en volume** (`poutres3d`).
+
+- **Six degrés de liberté par nœud**, `[u, v, w, θx, θy, θz]` : celui de l'axe `axe` du nœud `i` est `6 i + axe` ; les
+  rotations suivent la règle de la main droite, et les `Appui` et `Charge` de `raideur` s'y appliquent (un axe de 3 à 5 est
+  un **moment**).
+- **Une section ronde** : `EIy = EIz = EI`. La matrice 12 × 12 s'écrit avec `e`, la direction de la poutre, `E = e eᵀ`,
+  `P = I − e eᵀ` (le projecteur sur le plan de la section) et `S = [e]×`, par blocs 3 × 3, avec `a = EA/L`, `b = EI/L³` et
+  `t = GJ/L` : `a E + 12b P`, `6bL S`, `t E + 4bL² P`, `−t E + 2bL² P`. **Sans trigonométrie ni repère de section** : elle est
+  égale à `Tᵀ k T`, la forme des cours, pour n'importe quel repère de section. Une poutre le long d'un axe a exactement les
+  termes de la 2D, et la matrice est exactement symétrique.
+- **L'assemblage** donne à `MatriceCreuse` les 144 termes de chaque poutre, nuls compris : le motif ne dépend pas de la
+  direction des poutres, et le triangle inférieur a 21 termes par nœud qui porte une poutre et 36 par poutre.
+- **Les efforts** de chaque poutre, dans le repère du réseau : `[F_a, M_a, F_b, M_b]` (ce que les nœuds exercent sur elle),
+  l'effort normal `N = e·F_b` (positif en traction), la torsion `T = e·M_b`, les moments de flexion `m_a` et `m_b` au
+  bout `a` et au bout `b`, et l'**énergie** `N² L/(2 EA) + T² L/(2 GJ) + L (|m_a|² + m_a·m_b + |m_b|²)/(6 EI)`, égale à
+  `½ u_eᵀ K_e u_e` ; la somme des énergies des poutres est l'énergie `½ uᵀ K u` du réseau.
+- **La solution est exacte aux nœuds** pour une rigidité constante par poutre et des charges aux nœuds : une seule poutre
+  suffit pour une console, mais il faut **un nœud à chaque charge**.
+- `resoudre` est `resoudre_avec` en degré minimal sous `TERMES_MAX`. Les refus, jamais un nombre à la place :
+  `DonneeInvalide` (contrôlée avant tout calcul), `Mecanisme`, `TropGrand { termes_de_l }`.
+
+## Les cas d'école
+
+`cargo run --release --example cas_poutres3d` écrit le tableau des 61 valeurs : le nom du cas, la valeur calculée, la valeur
+exacte et le statut. La plus grande erreur relative **mesurée** est de 7,3e-15 ; les tests demandent 2e-12. Partout
+`EA` = 5, `EI` = 3 et `GJ` = 2, sauf mention. Les valeurs exactes sont écrites à la main, en fractions.
+
+| Famille | Valeurs exactes | Statut |
+|---|---|---|
+| Console oblique, de `(0, 0, 0)` à `(2, 3, 6)` (`L` = 7, `e = (2, 3, 6)/7`, `p = (3, −6, 2)/7`), tirée de 7 | allongement `F L/EA` = 49/5, effort normal 7 | lu à la source |
+| | déplacement `(14/5, 21/5, 42/5)`, réaction en `z` −6, énergie 343/10 | dérivé |
+| La même, fléchie de 7 selon `p` | flèche `P L³/(3 EI)` = 2401/9, rotation `P L²/(2 EI)` = 343/6 | lu à la source |
+| | moment d'encastrement `(−42, −14, 21)`, moment de flexion au pied 49, énergie 16807/18 | dérivé |
+| La même, tordue d'un moment de 7 autour de `e` | rotation `T L/GJ` = 49/2 | lu à la source |
+| | rotation `(7, 21/2, 21)`, torsion 7, énergie 343/4 | dérivé |
+| La même, un moment de 7 autour de `p` | rotation `M L/EI` = 49/3, déplacement `(−49, −49/3, 49/2)`, flèche selon `e × p` −343/6, énergie 343/6 | dérivé |
+| Console en L (4 selon `x`, 3 selon `y`, 7 selon `−z` au bout) : **la flexion de l'une passe en torsion dans l'autre** | flèche du coin −448/9, torsion du coin −42, flèche du bout −1771/9, torsion de la première poutre −21, moment de flexion au pied 28, énergie 12397/18 | dérivé |
+| Arbre en torsion (deux poutres selon `z`, `L` = 2 et 3, `GJ` = 2 et 6, moment de 6 au bout) | rotations 6 et 9, moment d'encastrement −6, énergie 27 | dérivé |
+| Réseau cubique infini de côté `l` = 2, tiré selon `x` | module `E* = EA/l²` = 5/4 (l'étoile d'un nœud libre et de ses six voisins) | dérivé |
+| Les portiques de l'étape 14 (console, portique en L, portique à deux montants), tournés dans l'espace par `R = [[2, −1, 2], [2, 2, −1], [−1, 2, 2]]/3` et lus dans leur plan | les nombres de la 2D : flèche 56/9 et rotation 14/3 de la console, 42, −28 et −7469/45 du portique en L, 298137/50635, 567/494 et −371427/202540 du portique | lu à la source (flèche et rotation de la console) ; dérivé (le reste) |
+
+Les 61 valeurs : 32 pour la console oblique, 12 pour la console en L, 5 pour l'arbre, 1 pour le réseau cubique, 11 pour les
+portiques tournés. **7 sont lues à la source** : l'allongement `F L/EA` et l'effort normal de la console tirée, la flèche et
+la rotation de la console fléchie, `T L/GJ`, la flèche et la rotation de la console tournée ; les 54 autres sont dérivées. Les
+deux solveurs écrits à part du dépôt (le prototype et le juge) retrouvent chaque valeur en fractions exactes.
+
+## Les mesures
+
+Mesuré par le prototype, puis par le juge, sur un PC Windows, en `--release`, le **temps du processus entier**, une ou deux
+fois chaque mesure. Statut : **mesuré**, pas une référence ; d'une machine à l'autre, les temps changent, et les tests ne
+les rejouent pas.
+
+- **La plus grosse colonie mesurée** : 20 338 segments, 106 836 inconnues libres. Une fois ses poutres de moins de 0,01 case
+  fondues comme à l'étape 15 (`COURT`), elle se factorise **sans aucun remplissage**, en 0,31 s et 167 Mo pour tout le
+  processus : la mémoire est surtout l'assemblage.
+- **Une grille cubique** : 18³ nœuds remplissent `L` de 15,9 millions de termes (18 s) ; celle de 20³ en demanderait
+  26 569 188, et est **refusée par le plafond** (le refus coûte 2 s). Le plafond de 20 000 000 termes est entre les deux.
+- **Le plein** de `systeme` plafonne vers 3 000 inconnues : 3,8 s et 187 Mo pour 2 994.
+- **Le seuil du mécanisme** (1e-12) sépare les réseaux valides des mécanismes en volume **jusqu'à un contraste de raideurs de
+  2e10 environ** ; au-delà, un réseau valide est refusé. Aucun des mécanismes essayés n'a été accepté.
+- **Les nombres des cas d'école** sont les mêmes, octet pour octet, sous Linux et sous Windows (rejoué par le pilote sur la
+  VM).
+
+## Ce que les tests vérifient
+
+- **`etape_29_creux.rs`** (le solveur seul, sans les poutres) : l'ordre naturel rend les nombres de `systeme` **au bit près**
+  (200 matrices pleines, 200 creuses dont le compte de `L` est celui d'une élimination faite à la main, 100 réseaux de poutres
+  de la 2D) ; le degré minimal est celui de sa définition (un modèle en clair, 300 matrices, des nœuds au hasard) et rend les
+  nombres de l'ordre naturel de la matrice rangée dans cet ordre, au bit près ; il rend ceux du plein à l'arrondi près (200
+  matrices) ; les bits d'un petit système écrits dans le test, recalculés à part du dépôt, et ses comptes (24 termes de `A`,
+  26 de `L` en degré minimal, 30 dans l'ordre naturel) ; un système singulier ne rend jamais un nombre (dix matrices écrites,
+  cent matrices de rang perdu, une inconnue sans diagonale) ; le remplissage compté avant le calcul et borné par le plafond
+  (la flèche : `n (n + 1)/2` dans l'ordre naturel, `2 n − 1` en degré minimal ; la grille plane de 8 × 8, la chaîne de 30
+  inconnues ; le plafond refuse en dessous du compte et accepte à l'égalité ; le mécanisme d'une diagonale vient avant le
+  plafond, et le plafond avant le mécanisme d'un pivot) ; l'assemblage (des triplets qui s'ajoutent dans l'ordre, un zéro
+  rangé, un `NaN` rangé, la matrice vide) ; cinq paniques.
+- **`etape_29_cas.rs`** (la matrice et les cas d'école) : la matrice est `Tᵀ k T` pour tout repère de section (500 poutres au
+  hasard, un repère construit sans trigonométrie, la symétrie au bit, aucune force pour une translation ou une rotation
+  d'ensemble) ; une poutre le long d'un axe a **au bit près** la matrice de la 2D, et une poutre du plan `xy` a celle de la
+  2D (300 poutres, les quatre premières au bit, zéro hors du plan) ; la matrice de la console oblique en fractions et au bit ; la console oblique tirée, fléchie,
+  tordue et chargée d'un moment (déplacements, réactions, efforts, énergie) ; la console en L, l'arbre en torsion, les six
+  charges d'une console selon `x` avec leur signe ; le réseau cubique `E* = EA/l²`, qui ne dépend ni de `EI` ni de `GJ` ; les
+  portiques de l'étape 14 tournés dans l'espace.
+- **`etape_29_reseaux.rs`** (les réseaux en volume, des réseaux au hasard) : dans l'ordre naturel, les nombres du solveur
+  plein, au bit près ; le degré minimal à l'arrondi près, avec au plus autant de termes de `L` ;
+  deux exécutions égales au bit près ; les dix portiques de l'étape 14 posés dans les trois plans, dans les deux ordres (neuf
+  comparés au bit à la 2D) ; un morceau du réseau cubique qui suit un champ affine ; l'équilibre des forces et des moments, de
+  chaque poutre et du réseau, les efforts et l'énergie de trois façons ; la superposition, Maxwell-Betti, le corps rigide,
+  l'échelle, l'ordre et le sens des poutres ; une branche pendante qui ne porte rien ; les mécanismes (onze à la main, cent
+  vingt au hasard, jamais un nombre) ; le seuil, sur deux cents réseaux : valides au-dessus de 1e-9, mécanismes sous 1e-14 ;
+  une poutre bien trop courte, qui fait **refuser** le réseau au lieu de rendre un nombre faux ; le remplissage nul d'un arbre
+  de 60 nœuds, celui de deux grilles cubiques (`L` de 20 619 et de 62 136 termes) ; le plafond (`TERMES_MAX` = 20 000 000, une
+  grille de 5³ refusée sous 20 619 termes et acceptée à 20 619, une grille de 20³ refusée avec le compte 26 569 188) ; les
+  données invalides ; le noyau qui ne connaît ni `creux` ni `poutres3d`, et aucune dépendance Cargo.
+- **`etape_29_exemple.rs`** (l'exemple `cas_poutres3d`) : les 61 valeurs à 2e-12, dont 7 lues à la source ; neuf valeurs
+  redites en clair ; le tableau de 62 lignes à cinq colonnes ; les portiques tournés qui ne sortent pas de leur plan.
+- **`etape_29_modele.rs`** : cette section.
+
+## Ce que les tests ne vérifient pas
+
+- Une colonie : rien ne relie ces modules à la colonie, et aucun test ne résout un réseau tiré d'une simulation.
+- Les mesures de temps et de mémoire : elles viennent du prototype et du juge, et ne sont pas rejouées.
+- La page (wasm) : ces modules n'y sont pas, et rien n'y est mesuré.
+- Que la matrice de la poutre en volume soit celle du texte de la page 10 : les tests la comparent à `Tᵀ k T`, à la 2D et à
+  des fractions exactes, pas au PDF ; la forme classique est vérifiée par le calcul, pas relue.
+- Les algorithmes du creux ne sont comparés à aucune publication : le degré minimal l'est à sa définition écrite dans le
+  test, la factorisation au solveur plein.
+
+## Les limites
+
+- **Une colonie brute est refusée comme mécanisme** : sans fonte des poutres trop courtes ni élagage des branches pendantes,
+  le noyau dépose des segments de quelques millionièmes de case, et la matrice est trop mal conditionnée. **C'est le réseau
+  de l'étape 30 qui la rend calculable, pas le solveur.**
+- **Le plafond ne borne pas la mémoire de l'assemblage** : il compte les termes de `L`, avant qu'elle soit prise, mais
+  l'assemblage de la matrice (144 termes par poutre, nuls compris) est pris avant ; c'est lui qui pèse sur la colonie de la
+  mesure ci-dessus.
+- **Un contraste de raideurs au-delà de 2e10 environ** rend un réseau valide indiscernable d'un mécanisme : il est refusé,
+  jamais calculé. De même une poutre bien trop courte devant ses voisines : dans le test, de raideurs d'hyphe, une poutre de
+  1e-4 devant des poutres de 1 est refusée.
+- **`GJ = EI/(1 + ν)` est un choix**, sans source lue ; la raideur en torsion d'une hyphe n'est pas mesurée. Il compte à
+  partir de l'étape 30, pas dans cette étape.
+- **Euler-Bernoulli, section ronde** : pas de cisaillement de la poutre ni de gauchissement de la section, `EI` la même dans
+  les deux plans, petits déplacements, comportement linéaire. Un vrai mycélium est humide, mou et non linéaire.
+- **Les mesures** viennent d'un PC Windows, en `--release`, une ou deux fois : elles donnent un ordre de grandeur, pas une
+  référence. **La page (wasm) n'est pas mesurée**, et **la page ne montre encore rien de cette étape.**
