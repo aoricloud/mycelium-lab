@@ -11,7 +11,7 @@
 //!
 //! 1. la forme du module : l'exportation nouvelle `mycelium_colonie_part_remplie` et sa signature (aucun paramètre,
 //!    `f64` en résultat) ;
-//! 2. le résultat du module, lu par Node : la part d'avant tout démarrage (`NaN`), le refus de `choisir(9)` et de
+//! 2. le résultat du module, lu par Node : la part d'avant tout démarrage (`NaN`), le refus de `choisir(10)` et de
 //!    `choisir(4294967295)`, puis, pour chaque scène (5, 6, 7 et 8), le départ et les morceaux `1, 0, 9`, le reste de
 //!    la durée, et l'état de chacun ;
 //! 3. à la fin de chaque scène, l'empreinte lue dans le module est celle de `references/`, la part vaut exactement la
@@ -117,8 +117,8 @@ const SCENES: [Scene; 4] = [
 /// La graine des empreintes de référence.
 const GRAINE: u32 = 1;
 
-/// Les deux numéros que `mycelium_colonie_choisir` doit refuser maintenant que les scènes vont de 0 à 8.
-const NUMEROS_REFUSES: [u32; 2] = [9, u32::MAX];
+/// Les deux numéros que `mycelium_colonie_choisir` doit refuser maintenant que les scènes vont de 0 à 9.
+const NUMEROS_REFUSES: [u32; 2] = [10, u32::MAX];
 
 /// Les cinq scènes d'avant (0 à 4), dans l'ordre de leurs numéros ; leurs fichiers sous `scenarios/`.
 const ANCIENNES: [&str; 5] =
@@ -429,7 +429,7 @@ fn lignes_attendues() -> String {
 
 /// 2. Le module, chargé par Node (`WebAssembly.instantiate`, importations vides), donne pour **chacune des scènes 5,
 ///    6, 7 et 8** les mêmes lignes que `Colonie3d` construit sur le texte du disque et joué un pas à la fois : la
-///    part d'un module neuf (`NaN`), le refus de `choisir(9)` et de `choisir(4294967295)` sans changement, puis le
+///    part d'un module neuf (`NaN`), le refus de `choisir(10)` et de `choisir(4294967295)` sans changement, puis le
 ///    départ et chaque morceau `1, 0, 9, duree - 10` (temps, durée, dimensions, comptes, SHA-256 des obstacles, bits
 ///    de la part remplie et empreinte). Si le code change sans que le module soit reconstruit, ce test échoue.
 #[test]
@@ -623,7 +623,7 @@ fn verifier_les_scenes_d_avant() {
 }
 
 /// 4. La colonie native de `vitrine_colonie3d.rs` rend les mêmes lignes que `Colonie3d` (par `src/colonie3d.rs`),
-///    avec les mêmes bords avant comme après un pas : l'état neuf rend `NaN`, `choisir(9)` et `choisir(4294967295)`
+///    avec les mêmes bords avant comme après un pas : l'état neuf rend `NaN`, `choisir(10)` et `choisir(4294967295)`
 ///    rendent 0 sans rien changer. Pour les cinq scènes d'avant (0 à 4), à la fin de leur durée, la part lue dans la
 ///    vitrine est celle de la colonie native, et un refus ne change ni la part ni l'empreinte de la scène en cours.
 ///    Le verrou rend fiable le « avant tout démarrage » : aucun autre test de ce fichier ne touche à l'état global.
@@ -638,7 +638,7 @@ fn la_vitrine_native_donne_les_memes_lignes_et_la_meme_part() {
     // Un refus après une scène ne change ni sa part ni son empreinte.
     let part = mycelium_colonie_part_remplie().to_bits();
     let empreinte = empreinte_native();
-    assert_eq!(mycelium_colonie_choisir(9), 0, "la colonie native accepte le numéro de scène 9 après une scène");
-    assert_eq!(mycelium_colonie_part_remplie().to_bits(), part, "choisir(9) a changé la part de la scène en cours");
-    assert_eq!(empreinte_native(), empreinte, "choisir(9) a changé l'empreinte de la scène en cours");
+    assert_eq!(mycelium_colonie_choisir(10), 0, "la colonie native accepte le numéro de scène 10 après une scène");
+    assert_eq!(mycelium_colonie_part_remplie().to_bits(), part, "choisir(10) a changé la part de la scène en cours");
+    assert_eq!(empreinte_native(), empreinte, "choisir(10) a changé l'empreinte de la scène en cours");
 }
