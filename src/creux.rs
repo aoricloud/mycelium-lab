@@ -97,10 +97,9 @@
 //! des `Vec`, aucune `HashMap`, ni fil ni parallélisme, ni `unsafe` ; parmi les fonctions de `f64`, seulement
 //! `+ - * /` et `sqrt`. Le même résultat, bit à bit, sur toutes les machines.
 
-// Le contrat : les corps publics sont à écrire (`todo!()`) ; ces tolérances partent avec eux.
-#![allow(dead_code, unused_variables, unused_mut)]
+use std::collections::BTreeSet;
 
-use crate::systeme::{Mecanisme, Resolution};
+use crate::systeme::{Mecanisme, Resolution, SEUIL_SINGULIER};
 
 /// Le plafond du nombre de termes de `L` (diagonale comprise) que [`crate::poutres3d`] donne au solveur : 20 millions,
 /// soit 240 Mo pour `L` (un `f64` et un numéro de ligne de quatre octets par terme). **Mesuré** (prototype de l'étape
@@ -136,7 +135,28 @@ impl MatriceCreuse {
     ///
     /// Panique si une ligne ou une colonne sort de `0..n` ; le message contient « hors d'une matrice ».
     pub fn depuis_termes(n: usize, termes: &[(usize, usize, f64)]) -> MatriceCreuse {
-        todo!()
+        for &(i, j, _) in termes {
+            assert!(i < n && j < n, "le terme ({i}, {j}) est hors d'une matrice de {n} × {n}");
+        }
+        // Un tri stable par place : les triplets d'une même place restent dans l'ordre de la liste.
+        let mut ordre: Vec<usize> = (0..termes.len()).collect();
+        ordre.sort_by_key(|&t| (termes[t].0, termes[t].1));
+        let (mut debuts, mut colonnes, mut valeurs) = (vec![0; n + 1], Vec::new(), Vec::new());
+        let mut p = 0;
+        for i in 0..n {
+            while p < ordre.len() && termes[ordre[p]].0 == i {
+                let j = termes[ordre[p]].1;
+                let mut somme = 0.0;
+                while p < ordre.len() && termes[ordre[p]].0 == i && termes[ordre[p]].1 == j {
+                    somme += termes[ordre[p]].2;
+                    p += 1;
+                }
+                colonnes.push(j);
+                valeurs.push(somme);
+            }
+            debuts[i + 1] = colonnes.len();
+        }
+        MatriceCreuse { n, debuts, colonnes, valeurs, noeud_de: (0..n).collect() }
     }
 
     /// La matrice creuse d'une matrice pleine `a` de `n × n` nombres, rangée ligne par ligne : ses termes non nuls (un
@@ -146,7 +166,19 @@ impl MatriceCreuse {
     ///
     /// Panique si `a` n'a pas `n × n` nombres.
     pub fn depuis_pleine(a: &[f64], n: usize) -> MatriceCreuse {
-        todo!()
+        assert_eq!(a.len(), n * n, "une matrice de {n} × {n} a {} nombres, pas {}", n * n, a.len());
+        let (mut debuts, mut colonnes, mut valeurs) = (vec![0; n + 1], Vec::new(), Vec::new());
+        for i in 0..n {
+            for j in 0..n {
+                let v = a[i * n + j];
+                if v != 0.0 {
+                    colonnes.push(j);
+                    valeurs.push(v);
+                }
+            }
+            debuts[i + 1] = colonnes.len();
+        }
+        MatriceCreuse { n, debuts, colonnes, valeurs, noeud_de: (0..n).collect() }
     }
 
     /// La même matrice, dont l'inconnue `i` appartient au nœud `noeud_de[i]` : la renumérotation garde ensemble les
@@ -157,17 +189,28 @@ impl MatriceCreuse {
     /// Panique si `noeud_de` n'a pas `n` numéros (le message contient « un nœud par inconnue »), ou si un numéro
     /// n'est pas dans `0..n`.
     pub fn avec_noeuds(mut self, noeud_de: Vec<usize>) -> MatriceCreuse {
-        todo!()
+        assert_eq!(
+            noeud_de.len(),
+            self.n,
+            "il faut un nœud par inconnue : {} numéros pour {} inconnues",
+            noeud_de.len(),
+            self.n
+        );
+        for (i, &noeud) in noeud_de.iter().enumerate() {
+            assert!(noeud < self.n, "le nœud {noeud} de l'inconnue {i} n'est pas dans 0..{}", self.n);
+        }
+        self.noeud_de = noeud_de;
+        self
     }
 
     /// Le nombre de lignes (et de colonnes).
     pub fn n(&self) -> usize {
-        todo!()
+        self.n
     }
 
     /// Le nombre de termes rangés, des deux triangles.
     pub fn termes(&self) -> usize {
-        todo!()
+        self.colonnes.len()
     }
 
     /// Les colonnes et les valeurs des termes rangés de la ligne `i`, par colonnes croissantes.
@@ -176,7 +219,9 @@ impl MatriceCreuse {
     ///
     /// Panique si `i` n'est pas dans `0..n`.
     pub fn ligne(&self, i: usize) -> (&[usize], &[f64]) {
-        todo!()
+        assert!(i < self.n, "la ligne {i} est hors d'une matrice de {} lignes", self.n);
+        let places = self.debuts[i]..self.debuts[i + 1];
+        (&self.colonnes[places.clone()], &self.valeurs[places])
     }
 
     /// Le terme `(i, j)`, zéro s'il n'est pas rangé.
@@ -185,7 +230,8 @@ impl MatriceCreuse {
     ///
     /// Panique si `i` n'est pas dans `0..n`.
     pub fn terme(&self, i: usize, j: usize) -> f64 {
-        todo!()
+        let (colonnes, valeurs) = self.ligne(i);
+        colonnes.binary_search(&j).map_or(0.0, |place| valeurs[place])
     }
 
     /// Le produit `A x`, chaque ligne sommée dans l'ordre de ses colonnes à partir de zéro.
@@ -194,7 +240,20 @@ impl MatriceCreuse {
     ///
     /// Panique si `x` n'a pas `n` nombres.
     pub fn produit(&self, x: &[f64]) -> Vec<f64> {
-        todo!()
+        assert_eq!(x.len(), self.n, "un produit de {} lignes attend {} nombres, pas {}", self.n, self.n, x.len());
+        (0..self.n).map(|i| self.produit_de_la_ligne(i, x)).collect()
+    }
+
+    /// La ligne `i` fois `x`, sommée à partir de zéro dans l'ordre des colonnes rangées.
+    fn produit_de_la_ligne(&self, i: usize, x: &[f64]) -> f64 {
+        let (colonnes, valeurs) = self.ligne(i);
+        colonnes.iter().zip(valeurs).fold(0.0, |somme, (&j, &v)| somme + v * x[j])
+    }
+
+    /// La place du terme `(i, j)` parmi les termes rangés, `None` s'il n'est pas rangé.
+    fn place(&self, i: usize, j: usize) -> Option<usize> {
+        let debut = self.debuts[i];
+        self.colonnes[debut..self.debuts[i + 1]].binary_search(&j).ok().map(|p| debut + p)
     }
 }
 
@@ -240,7 +299,7 @@ pub enum ErreurCreuse {
 
 impl From<Mecanisme> for ErreurCreuse {
     fn from(_: Mecanisme) -> Self {
-        todo!()
+        ErreurCreuse::Mecanisme
     }
 }
 
@@ -264,7 +323,13 @@ pub fn plus_petit_mode(
     renumerotation: Renumerotation,
     termes_max: usize,
 ) -> Result<f64, ErreurCreuse> {
-    todo!()
+    let est_impose = verifier_les_imposes(k.n(), imposes);
+    let plan = match preparer(k, &est_impose, renumerotation, termes_max) {
+        Ok(plan) => plan,
+        Err(ErreurCreuse::Mecanisme) => return Ok(0.0), // une diagonale sans raideur
+        Err(e) => return Err(e),
+    };
+    Ok(factoriser(k, &plan).map_or(0.0, |facteur| facteur.plus_petit_mode()))
 }
 
 /// Résout `K u = f` quand certains degrés de liberté sont imposés, comme [`crate::systeme::resoudre_avec_imposes`] :
@@ -294,5 +359,392 @@ pub fn resoudre_avec_imposes(
     renumerotation: Renumerotation,
     termes_max: usize,
 ) -> Result<(Resolution, Statistiques), ErreurCreuse> {
-    todo!()
+    let n = k.n();
+    assert!(f.len() == n, "{n} forces sont attendues, pas {}", f.len());
+    let est_impose = verifier_les_imposes(n, imposes);
+    let plan = preparer(k, &est_impose, renumerotation, termes_max)?;
+    let facteur = factoriser(k, &plan).ok_or(Mecanisme)?;
+    let mode = facteur.plus_petit_mode();
+    if mode.is_nan() || mode <= SEUIL_SINGULIER {
+        return Err(Mecanisme.into());
+    }
+
+    // Le second membre de chaque inconnue libre, dans l'ordre d'élimination : `f` moins les termes des imposés, dans
+    // l'ordre de la liste `imposes`, puis la mise à l'échelle.
+    let mut place_dans_la_liste = vec![usize::MAX; n];
+    for (p, &(ddl, _)) in imposes.iter().enumerate() {
+        place_dans_la_liste[ddl] = p;
+    }
+    let mut x = Vec::with_capacity(plan.ordre.len());
+    let mut touches: Vec<(usize, f64)> = Vec::new();
+    for (r, &i) in plan.ordre.iter().enumerate() {
+        touches.clear();
+        let (colonnes, valeurs) = k.ligne(i);
+        for (&j, &v) in colonnes.iter().zip(valeurs) {
+            if place_dans_la_liste[j] != usize::MAX {
+                touches.push((place_dans_la_liste[j], v));
+            }
+        }
+        touches.sort_unstable_by_key(|&(p, _)| p);
+        let mut second_membre = f[i];
+        for &(p, v) in &touches {
+            second_membre -= v * imposes[p].1;
+        }
+        x.push(second_membre * plan.echelle[r]);
+    }
+    facteur.resoudre_a_l_echelle(&mut x);
+
+    let mut deplacements = vec![0.0; n];
+    for &(ddl, valeur) in imposes {
+        deplacements[ddl] = valeur;
+    }
+    for (r, &i) in plan.ordre.iter().enumerate() {
+        deplacements[i] = x[r] * plan.echelle[r];
+    }
+    let (mut reactions, mut energie) = (vec![0.0; n], 0.0);
+    for i in 0..n {
+        let ku = k.produit_de_la_ligne(i, &deplacements);
+        if est_impose[i] {
+            reactions[i] = ku - f[i];
+        }
+        energie += 0.5 * deplacements[i] * ku;
+    }
+    let statistiques = Statistiques {
+        inconnues: plan.ordre.len(),
+        termes_de_a: plan.termes_de_a,
+        termes_de_l: plan.termes_de_l,
+        plus_petit_mode: mode,
+    };
+    Ok((Resolution { deplacements, reactions, energie }, statistiques))
+}
+
+/// Le marqueur d'un rang ou d'un parent qui n'existe pas.
+const AUCUN: usize = usize::MAX;
+
+/// Vérifie les degrés de liberté imposés (dans `0..n`, sans répétition) et rend, pour chaque degré de liberté, s'il est
+/// imposé. Le message est celui de [`crate::systeme`].
+fn verifier_les_imposes(n: usize, imposes: &[(usize, f64)]) -> Vec<bool> {
+    let mut est_impose = vec![false; n];
+    for &(ddl, _) in imposes {
+        assert!(ddl < n && !est_impose[ddl], "degré de liberté {ddl} hors de 0..{n} ou imposé deux fois");
+        est_impose[ddl] = true;
+    }
+    est_impose
+}
+
+/// Ce que le calcul sait des inconnues libres avant de factoriser : leur ordre, leur échelle, l'arbre d'élimination et
+/// le compte des termes.
+struct Plan {
+    /// Le degré de liberté de l'inconnue de chaque rang.
+    ordre: Vec<usize>,
+    /// Le rang de chaque degré de liberté, `AUCUN` s'il est imposé.
+    rang: Vec<usize>,
+    /// `1 / √A[r][r]` pour chaque rang.
+    echelle: Vec<f64>,
+    /// Le parent de chaque rang dans l'arbre d'élimination, `AUCUN` pour une racine.
+    parent: Vec<usize>,
+    /// Le nombre de termes de chaque colonne de `L`, sous la diagonale.
+    termes_par_colonne: Vec<usize>,
+    termes_de_a: usize,
+    termes_de_l: usize,
+}
+
+impl Plan {
+    /// Les termes de la ligne de rang `r` de la matrice libre sous la diagonale : (rang de la colonne, valeur).
+    fn bas<'a>(&'a self, k: &'a MatriceCreuse, r: usize) -> impl Iterator<Item = (usize, f64)> + 'a {
+        let (colonnes, valeurs) = k.ligne(self.ordre[r]);
+        colonnes.iter().zip(valeurs).filter_map(move |(&j, &v)| (self.rang[j] < r).then_some((self.rang[j], v)))
+    }
+
+    /// Met dans `chemin` les colonnes de `L` non nulles de la ligne de rang `r` (hors diagonale), sans ordre : les
+    /// sommets de l'arbre atteints en remontant depuis les termes de la ligne de `A`. `marque` sert de mémoire : une
+    /// valeur différente de `r` veut dire « pas encore vu pour cette ligne ».
+    fn motif_de_la_ligne(&self, k: &MatriceCreuse, r: usize, marque: &mut [usize], chemin: &mut Vec<usize>) {
+        chemin.clear();
+        marque[r] = r;
+        for (c, _) in self.bas(k, r) {
+            let mut i = c;
+            while marque[i] != r {
+                chemin.push(i);
+                marque[i] = r;
+                i = self.parent[i];
+            }
+        }
+    }
+}
+
+/// Prépare le calcul : la diagonale, l'ordre, l'échelle, l'arbre d'élimination et le compte des termes de `L`, sans
+/// prendre la mémoire de `L`.
+///
+/// # Errors
+///
+/// [`ErreurCreuse::Mecanisme`] si la diagonale d'une inconnue libre n'est pas rangée, finie et strictement positive ;
+/// puis [`ErreurCreuse::TropGrand`] si `L` aurait plus de `termes_max` termes (ou plus de `u32::MAX` inconnues).
+fn preparer(
+    k: &MatriceCreuse,
+    est_impose: &[bool],
+    renumerotation: Renumerotation,
+    termes_max: usize,
+) -> Result<Plan, ErreurCreuse> {
+    let n = k.n();
+    let libres: Vec<usize> = (0..n).filter(|&i| !est_impose[i]).collect();
+    for &i in &libres {
+        let diagonale = k.place(i, i).map(|p| k.valeurs[p]);
+        if !diagonale.is_some_and(|d| d.is_finite() && d > 0.0) {
+            return Err(ErreurCreuse::Mecanisme);
+        }
+    }
+    let m = libres.len();
+    if u32::try_from(m).is_err() {
+        return Err(ErreurCreuse::TropGrand { termes_de_l: usize::MAX });
+    }
+    let ordre = match renumerotation {
+        Renumerotation::Aucune => libres,
+        Renumerotation::DegreMinimal => ordre_de_degre_minimal(k, est_impose),
+    };
+    let mut rang = vec![AUCUN; n];
+    for (r, &i) in ordre.iter().enumerate() {
+        rang[i] = r;
+    }
+    let echelle: Vec<f64> = ordre.iter().map(|&i| 1.0 / k.terme(i, i).sqrt()).collect();
+    let mut plan = Plan {
+        ordre,
+        rang,
+        echelle,
+        parent: vec![AUCUN; m],
+        termes_par_colonne: vec![0; m],
+        termes_de_a: m,
+        termes_de_l: m,
+    };
+
+    // L'arbre d'élimination (Liu, avec compression des chemins) et le compte des termes de A sous la diagonale.
+    let mut ancetre = vec![AUCUN; m];
+    for r in 0..m {
+        let bas: Vec<usize> = plan.bas(k, r).map(|(c, _)| c).collect();
+        plan.termes_de_a += bas.len();
+        for c in bas {
+            let mut i = c;
+            while i != AUCUN && i < r {
+                let suivant = ancetre[i];
+                ancetre[i] = r;
+                if suivant == AUCUN {
+                    plan.parent[i] = r;
+                }
+                i = suivant;
+            }
+        }
+    }
+
+    // Le motif de chaque ligne de L, compté : la mémoire de L n'est pas encore prise.
+    let (mut marque, mut chemin) = (vec![AUCUN; m], Vec::new());
+    let mut termes_par_colonne = vec![0; m];
+    let mut termes_de_l = m;
+    for r in 0..m {
+        plan.motif_de_la_ligne(k, r, &mut marque, &mut chemin);
+        termes_de_l = termes_de_l.saturating_add(chemin.len());
+        for &c in &chemin {
+            termes_par_colonne[c] += 1;
+        }
+    }
+    plan.termes_par_colonne = termes_par_colonne;
+    plan.termes_de_l = termes_de_l;
+    if termes_de_l > termes_max {
+        return Err(ErreurCreuse::TropGrand { termes_de_l });
+    }
+    Ok(plan)
+}
+
+/// L'ordre d'élimination des inconnues libres par degré minimal, sur le graphe des nœuds tenu sous la forme du graphe
+/// quotient : un nœud éliminé devient un « élément » qui retient ses voisins ; le degré d'un nœud est le nombre exact
+/// de ses voisins (ses voisins directs et ceux de ses éléments), recompté après chaque élimination.
+fn ordre_de_degre_minimal(k: &MatriceCreuse, est_impose: &[bool]) -> Vec<usize> {
+    let n = k.n();
+    let noeud_de = &k.noeud_de;
+    // Les voisins directs de chaque nœud : un terme rangé joint deux inconnues libres de deux nœuds différents.
+    let mut voisins: Vec<Vec<usize>> = vec![Vec::new(); n];
+    let mut present = vec![false; n];
+    for i in (0..n).filter(|&i| !est_impose[i]) {
+        let a = noeud_de[i];
+        present[a] = true;
+        for &j in k.ligne(i).0 {
+            let b = noeud_de[j];
+            if !est_impose[j] && a != b {
+                if voisins[a].last() != Some(&b) {
+                    voisins[a].push(b);
+                }
+                if voisins[b].last() != Some(&a) {
+                    voisins[b].push(a);
+                }
+            }
+        }
+    }
+    for liste in &mut voisins {
+        liste.sort_unstable();
+        liste.dedup();
+    }
+    // Les inconnues libres de chaque nœud, par numéros croissants : `tri` les groupe, `debut` en donne les places.
+    let mut tri: Vec<usize> = (0..n).filter(|&i| !est_impose[i]).collect();
+    tri.sort_by_key(|&i| noeud_de[i]);
+    let mut debut = vec![0; n + 1];
+    for &i in &tri {
+        debut[noeud_de[i] + 1] += 1;
+    }
+    for v in 0..n {
+        debut[v + 1] += debut[v];
+    }
+
+    let mut degre = vec![0; n];
+    let mut file = BTreeSet::new();
+    for v in (0..n).filter(|&v| present[v]) {
+        degre[v] = voisins[v].len();
+        file.insert((degre[v], v));
+    }
+    let mut elements: Vec<Vec<usize>> = vec![Vec::new(); n];
+    let mut membres: Vec<Vec<usize>> = vec![Vec::new(); n];
+    let mut vivant = vec![false; n];
+    let (mut marque, mut vu) = (vec![0_usize; n], vec![0_usize; n]);
+    let (mut tour, mut jeton) = (0, 0);
+    let mut ordre = Vec::with_capacity(tri.len());
+    while let Some((_, p)) = file.pop_first() {
+        ordre.extend_from_slice(&tri[debut[p]..debut[p + 1]]);
+        // Les voisins de `p` : ses voisins directs et les membres de ses éléments.
+        tour += 1;
+        marque[p] = tour;
+        let mut autour = Vec::new();
+        for &w in &voisins[p] {
+            if marque[w] != tour {
+                marque[w] = tour;
+                autour.push(w);
+            }
+        }
+        for &e in &elements[p] {
+            for &w in &membres[e] {
+                if marque[w] != tour {
+                    marque[w] = tour;
+                    autour.push(w);
+                }
+            }
+            vivant[e] = false; // absorbé par l'élément `p`
+        }
+        for &e in &std::mem::take(&mut elements[p]) {
+            membres[e] = Vec::new();
+        }
+        voisins[p] = Vec::new();
+        vivant[p] = true;
+        membres[p] = autour.clone();
+        // Chaque voisin perd ce que l'élément `p` couvre, gagne `p`, et son degré est recompté.
+        for &u in &autour {
+            voisins[u].retain(|&w| marque[w] != tour);
+            elements[u].retain(|&e| vivant[e]);
+            elements[u].push(p);
+            jeton += 1;
+            vu[u] = jeton;
+            let mut nombre = 0;
+            for &w in voisins[u].iter().chain(elements[u].iter().flat_map(|&e| &membres[e])) {
+                if vu[w] != jeton {
+                    vu[w] = jeton;
+                    nombre += 1;
+                }
+            }
+            if nombre != degre[u] {
+                file.remove(&(degre[u], u));
+                file.insert((nombre, u));
+                degre[u] = nombre;
+            }
+        }
+    }
+    ordre
+}
+
+/// La factorisation `Â = L Lᵀ` de la matrice mise à l'échelle : `L` par colonnes, sa diagonale à part.
+struct Facteur {
+    m: usize,
+    diagonale: Vec<f64>,
+    /// Les termes de la colonne `c` (sous la diagonale) sont aux places `debuts[c]..debuts[c + 1]`.
+    debuts: Vec<usize>,
+    lignes: Vec<u32>,
+    valeurs: Vec<f64>,
+}
+
+/// Factorise ligne par ligne la matrice libre mise à l'échelle, ou rend `None` si un pivot n'est pas strictement
+/// positif (nul, négatif ou `NaN`).
+fn factoriser(k: &MatriceCreuse, plan: &Plan) -> Option<Facteur> {
+    let m = plan.ordre.len();
+    let mut debuts = vec![0; m + 1];
+    for c in 0..m {
+        debuts[c + 1] = debuts[c] + plan.termes_par_colonne[c];
+    }
+    let mut remplis: Vec<usize> = debuts[..m].to_vec();
+    let mut lignes = vec![0_u32; debuts[m]];
+    let mut valeurs = vec![0.0; debuts[m]];
+    let mut diagonale = vec![0.0; m];
+    let (mut marque, mut chemin) = (vec![AUCUN; m], Vec::new());
+    let mut x = vec![0.0; m];
+    for r in 0..m {
+        for (c, v) in plan.bas(k, r) {
+            x[c] = v * plan.echelle[r] * plan.echelle[c];
+        }
+        plan.motif_de_la_ligne(k, r, &mut marque, &mut chemin);
+        chemin.sort_unstable();
+        let mut pivot = 1.0; // la diagonale de la matrice mise à l'échelle
+        for &c in &chemin {
+            let terme = x[c] / diagonale[c];
+            x[c] = 0.0;
+            for q in debuts[c]..remplis[c] {
+                x[lignes[q] as usize] -= terme * valeurs[q];
+            }
+            pivot -= terme * terme;
+            // `r < m <= u32::MAX` : `preparer` l'a vérifié.
+            lignes[remplis[c]] = r as u32;
+            valeurs[remplis[c]] = terme;
+            remplis[c] += 1;
+        }
+        if pivot > 0.0 {
+            diagonale[r] = pivot.sqrt();
+        } else {
+            return None; // nul, négatif ou NaN
+        }
+    }
+    Some(Facteur { m, diagonale, debuts, lignes, valeurs })
+}
+
+impl Facteur {
+    /// Remplace `x` par la solution `y` de `Â y = x` : une descente (`L z = x`) puis une remontée (`Lᵀ y = z`), dans
+    /// l'ordre des opérations de [`crate::systeme`].
+    fn resoudre_a_l_echelle(&self, x: &mut [f64]) {
+        for c in 0..self.m {
+            x[c] /= self.diagonale[c];
+            let xc = x[c];
+            for q in self.debuts[c]..self.debuts[c + 1] {
+                x[self.lignes[q] as usize] -= self.valeurs[q] * xc;
+            }
+        }
+        for r in (0..self.m).rev() {
+            for q in self.debuts[r]..self.debuts[r + 1] {
+                x[r] -= self.valeurs[q] * x[self.lignes[q] as usize];
+            }
+            x[r] /= self.diagonale[r];
+        }
+    }
+
+    /// La plus petite valeur propre de `Â`, estimée par deux pas d'itération inverse, comme dans [`crate::systeme`] :
+    /// `+∞` sans inconnue.
+    fn plus_petit_mode(&self) -> f64 {
+        if self.m == 0 {
+            return f64::INFINITY;
+        }
+        let mut z: Vec<f64> = self.diagonale.iter().map(|&d| 1.0 / (d * d)).collect();
+        let mut mode = 0.0;
+        for _ in 0..2 {
+            let depart = z.clone();
+            self.resoudre_a_l_echelle(&mut z);
+            mode = produit_scalaire(&z, &depart) / produit_scalaire(&z, &z);
+        }
+        mode
+    }
+}
+
+/// Le produit scalaire de deux vecteurs de même longueur, sommé à partir de zéro.
+fn produit_scalaire(a: &[f64], b: &[f64]) -> f64 {
+    a.iter().zip(b).fold(0.0, |somme, (x, y)| somme + x * y)
 }
