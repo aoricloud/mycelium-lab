@@ -170,6 +170,24 @@
     background: radial-gradient(circle, #ff4fd8 0%, rgba(255, 79, 216, 0.3) 70%, transparent 100%);
   }
 
+  .plaque {
+    width: 1rem;
+    height: 0.45rem;
+    border: 1px solid rgba(232, 214, 170, 0.8);
+    border-radius: 2px;
+    background: rgba(232, 214, 170, 0.3);
+  }
+
+  .comprimee, .tiree, .neutre {
+    width: 1rem;
+    height: 0.22rem;
+    border-radius: 999px;
+  }
+
+  .comprimee { background: rgb(77, 150, 255); }
+  .tiree { background: rgb(255, 92, 72); }
+  .neutre { background: rgb(122, 134, 140); }
+
   .panneau { display: grid; gap: 0.9rem; min-width: 0; }
 
   .bloc {
@@ -260,6 +278,28 @@
     color: #10170c;
   }
 
+  button:disabled,
+  button:disabled:hover {
+    border-color: var(--trait);
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--encre-douce);
+    cursor: not-allowed;
+  }
+
+  #ecraser { width: 100%; margin-bottom: 0.2rem; }
+
+  .bloc[hidden] { display: none; }
+
+  .etat.calcul { color: var(--accent); }
+  .etat.refus { color: var(--goutte); }
+
+  #nuage {
+    margin-top: 0.8rem;
+    aspect-ratio: 4 / 3;
+    border: 1px solid var(--trait);
+    border-radius: 12px;
+  }
+
   output { font-variant-numeric: tabular-nums; color: var(--mesure); }
 
   .titre-champ { display: flex; justify-content: space-between; gap: 0.5rem; }
@@ -306,25 +346,29 @@
 <body>
 <main class="page">
   <a class="retour" href="index.html">← La colonie en 2D</a>
-  <p class="surtitre">Mycelium Lab · la 3D, deuxième et troisième marches</p>
+  <p class="surtitre">Mycelium Lab · la 3D, de la deuxième à la quatrième marche</p>
   <h1>La colonie dans le cube</h1>
   <p class="chapeau">Le vrai moteur de Mycelium, en volume : une colonie pousse dans un cube de 32 cases de côté.
     Chaque filament est tracé tel que le moteur l'a laissé, calculé ici par le même code que les tests, au bit près.
     La nourriture y diffuse comme dans <a href="cube.html">le cube de nourriture</a>. Cinq scènes : la nourriture
     partout, une goutte, une goutte que les pointes sentent, un mur percé d'une fenêtre, et des filaments qui se
     soudent. Puis quatre moules, que la colonie remplit en partie : une boule, un anneau, une brique creuse et un
-    labyrinthe. Faites tourner le cube à la souris ou au doigt.</p>
+    labyrinthe. Enfin une pièce, que l'on écrase entre deux plaques pour lire sa raideur. Faites tourner le cube à la
+    souris ou au doigt.</p>
 
   <div class="atelier">
     <figure class="cadre">
       <canvas id="volume" width="720" height="720" aria-label="La colonie vue en volume"></canvas>
       <p class="etat" id="etat" role="status">Chargement du moteur…</p>
       <div class="legende">
-        <span><i class="rampe"></i>du premier pas au dernier pas de la scène</span>
+        <span id="legende-temps"><i class="rampe"></i>du premier pas au dernier pas de la scène</span>
         <span id="legende-goutte" hidden><i class="pastille"></i>la case de la goutte</span>
         <span id="legende-mur" hidden><i class="pave"></i>le mur</span>
         <span id="legende-soudure" hidden><i class="soudure"></i>une soudure (anastomose)</span>
         <span id="legende-moule" hidden><i class="paroi"></i>la paroi du moule</span>
+        <span id="legende-plaques" hidden><i class="plaque"></i>les deux plaques</span>
+        <span id="legende-efforts" hidden><i class="comprimee"></i>poutre comprimée <i class="tiree"></i>tirée
+          <i class="neutre"></i>peu chargée</span>
       </div>
     </figure>
 
@@ -342,6 +386,7 @@
             <option value="6">Le moule : un anneau</option>
             <option value="7">Le moule : une brique creuse</option>
             <option value="8">Le moule : un labyrinthe</option>
+            <option value="9">La pièce écrasée</option>
           </select>
         </label>
         <p class="description" id="description"></p>
@@ -358,6 +403,32 @@
         </label>
         <p class="note">La graine fixe le hasard de la marche : même graine, même colonie. La référence est celle de la
           graine 1.</p>
+      </section>
+
+      <section class="bloc" id="bloc-piece" hidden>
+        <h2>La pièce écrasée</h2>
+        <p class="description">Quand la colonie touche le plafond, écrasez-la : la plaque du bas tient la pièce, celle
+          du haut descend d'une case, et le moteur calcule la force qu'il faut. Chaque filament devient une poutre qui
+          s'étire, plie et se tord ; les branches qui ne relient rien sont retirées.</p>
+        <button class="principal" id="ecraser" type="button" disabled>Écraser</button>
+        <p class="etat" id="etat-piece" role="status">La colonie ne touche pas encore le plafond.</p>
+        <dl class="mesures">
+          <div class="large"><dt>Raideur</dt><dd><output id="raideur">—</output>
+            <span id="raideur-si" class="note"></span></dd></div>
+          <div><dt>Nœuds tenus / poussés</dt><dd><output id="appuis">—</output></dd></div>
+          <div><dt>Poutres</dt><dd><output id="poutres">—</output></dd></div>
+          <div><dt>Ponts d'anastomose</dt><dd><output id="ponts">—</output></dd></div>
+          <div><dt>Plus grand effort</dt><dd><output id="effort-max">—</output></dd></div>
+        </dl>
+        <canvas id="nuage" width="560" height="420"
+          aria-label="Le nuage : la raideur de chaque colonie contre sa densité, en échelle logarithmique"></canvas>
+        <p class="note"><span id="legende-nuage">Le nuage se charge avec le moteur.</span><span
+          id="verdict-nuage"></span></p>
+        <p class="note">Ce chiffre est la raideur du réseau simulé, avec des raideurs d'hyphe choisies par le banc :
+          ce n'est pas celle d'un vrai champignon, et aucune raideur de colonie n'est publiée. Les ponts d'anastomose
+          (une poutre à chaque soudure, sauf les plus courtes, fondues ; un choix du banc) comptent beaucoup : selon
+          la colonie, ils multiplient la raideur par 2 à 32, par <output id="facteur-ponts">—</output> en médiane sur
+          le nuage. En N/m, une case vaut 7 µm, un choix aussi.</p>
       </section>
 
       <section class="bloc">

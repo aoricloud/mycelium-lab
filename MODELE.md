@@ -3035,6 +3035,8 @@ portiques tournés. **7 sont lues à la source** : l'allongement `F L/EA` et l'e
 la rotation de la console fléchie, `T L/GJ`, la flèche et la rotation de la console tournée ; les 54 autres sont dérivées. Les
 deux solveurs écrits à part du dépôt (le prototype et le juge) retrouvent chaque valeur en fractions exactes.
 
+Le terme `T L/GJ` vient du terme `GIs/le` de la page 10 du cours de Politechnika Warszawska, le même cours que la matrice.
+
 ## Les mesures
 
 Mesuré par le prototype, puis par le juge, sur un PC Windows, en `--release`, le **temps du processus entier**, une ou deux
@@ -3339,3 +3341,147 @@ nombres d'une graine à un pas (les autres commandes de l'exemple sont `campagne
   pente 2 est un repère, pas une cible.
 - **Les mesures** viennent d'un PC Windows, en `--release`, pendant que d'autres calculs tournaient : un ordre de grandeur.
 - **La page ne montre pas encore la pièce.**
+
+# La pièce écrasée sur la page (étape 31, marche 4 de la 3D)
+
+## Ce que fait le code
+
+La page de la colonie (`docs/colonie.html` et `docs/colonie.js`) passe à dix scènes, et son module WebAssembly
+(`src/vitrine_colonie3d.rs`, embarqué dans `docs/mycelium.wasm` comme celui des autres pages) gagne l'essai de l'étape
+30 et le nuage de la pièce. `mycelium_colonie_choisir` prend un numéro de 0 à 9 : le 9 est `colonie-piece`, la scène de
+`scenarios/colonie-piece.txt`, un cube de 16 cases dont la spore est posée au plancher, avec deux plaques d'une couche de
+cases — le plancher (`z = 0`) et le plafond (`z = 15`) — et 100 pas. Les dix scènes sont embarquées dans le module par
+`include_str!`, dans l'ordre du tableau de la doc du module ; ces numéros sont fixes, et choisir ne vaut que pour le
+prochain démarrage.
+
+L'essai. `mycelium_colonie_ecraser` fait l'essai de l'étape 30 sur la colonie **en cours**, telle qu'elle est à cet
+instant : `ecraser(&colonie, HYPHE, EPAISSEUR, DELTA)`, avec `EPAISSEUR` = 1 (une couche de cases par plaque) et
+`DELTA` = 1,0 (la plaque du haut descend d'une case). Il garde son résultat jusqu'au prochain démarrage, au prochain pas
+ou au prochain essai, et rend un **code d'issue** : 1 si la colonie relie les deux plaques (sa raideur est un nombre
+strictement positif), 2 si elle ne les relie pas (raideur nulle, sans calcul), 3 pour un mécanisme, 4 pour un réseau trop
+grand, 5 pour un autre refus. Une mémoire qui manque dans le module arrêterait le module entier ; c'est pourquoi l'essai
+part dans un **fil à part**, un Worker (`docs/ecrasement.js`) qui reçoit le module déjà compilé, l'instancie avec sa
+propre mémoire, **rejoue la même colonie** (même scène, même graine, même pas), **vérifie son empreinte**, appelle
+`mycelium_colonie_ecraser` et renvoie les nombres du moteur tels quels, dans des tableaux. La page pose une **garde de
+60 s** (`GARDE`) et arrête le fil ; elle l'arrête aussi dès qu'il a répondu, et sa mémoire est rendue.
+
+La page dessine la **pièce élaguée** : une ligne par poutre du réseau élagué, de la couleur de son effort normal (bleu
+si elle est comprimée, rouge si elle est tirée, gris si elle est peu chargée, sur trois ordres de grandeur). La plaque du
+haut descend d'une case pendant que le dessin interpole de 0 à 1 : chaque nœud est à sa position plus cette part de son
+déplacement calculé, à sa vraie taille. La page écrit la raideur en µN par case et en N/m (une case de 7 µm, le choix de
+M2), les comptes (nœuds tenus et poussés, poutres et nœuds, ponts) et le plus grand effort.
+
+Le nuage. La page lit un nuage **calculé d'avance** : `examples/nuage_piece.rs`
+(`cargo run --release --example nuage_piece`) joue les 40 colonies des graines 1 à 40 jusqu'à leur durée (le pas 100),
+écrase chacune entre les deux plaques et écrit `references/nuage-piece.txt`. Le fichier est embarqué dans le module par
+`include_str!` ; le module le lit (`lire_nuage_piece`), en tire la **droite** (`nuage::ajuster`, les moindres carrés de
+`log K` sur `log ρ`) et la **médiane des ponts** (la raideur avec les ponts divisée par la raideur sans eux). Les tests
+refont ses 40 lignes sans passer par l'exemple.
+
+Les fonctions exportées nouvelles, par familles :
+
+- la pièce et l'essai : `mycelium_colonie_ecraser`, `mycelium_colonie_issue`, `mycelium_colonie_raideur`,
+  `mycelium_colonie_raideur_newtons_par_metre`, `mycelium_colonie_piece_epaisseur`, `mycelium_colonie_piece_delta` ;
+- le réseau élagué et sa solution : `mycelium_colonie_piece_noeuds`, `mycelium_colonie_piece_noeud`,
+  `mycelium_colonie_piece_plaque`, `mycelium_colonie_piece_poutres`, `mycelium_colonie_piece_bout`,
+  `mycelium_colonie_piece_deplacement`, `mycelium_colonie_piece_effort`, `mycelium_colonie_piece_effort_max`,
+  `mycelium_colonie_piece_tenus`, `mycelium_colonie_piece_pousses`, `mycelium_colonie_piece_ponts`,
+  `mycelium_colonie_piece_termes` ;
+- les plaques et la densité : `mycelium_colonie_plaques_touchees`, `mycelium_colonie_densite` ;
+- le nuage : `mycelium_nuage_colonies`, `mycelium_nuage_points`, `mycelium_nuage_point`, `mycelium_nuage_ecartees`,
+  `mycelium_nuage_ecartee`, `mycelium_nuage_droite`, `mycelium_nuage_facteur_des_ponts`.
+
+## La référence
+
+Aucune raideur de colonie n'est publiée : il n'y a rien à reproduire, et la page ne calcule rien — elle lit le module et
+dessine. La scène est celle de l'étape 30, et l'essai est celui de l'étape 30, avec ses deux choix (`EPAISSEUR` = 1,
+`DELTA` = 1,0). Chaque nombre affiché a son statut, ceux de l'étape 30 : **calculé** (tiré d'un nombre lu par un calcul
+écrit, sans mesure publiée), **mesuré** (une mesure du pilote, un ordre de grandeur), et, pour ce qu'aucun test ne
+vérifie, **un dessin**.
+
+| Quoi | D'où | Statut |
+|---|---|---|
+| La raideur (µN par case et N/m), les comptes (nœuds tenus et poussés, poutres, ponts), le plus grand effort, les déplacements et les efforts du dessin | le module, au bit près des tests natifs et sous Node | **calculé** |
+| Le nuage (ses 40 lignes), sa pente, son `R²`, le facteur des ponts | le module, refait par les tests | **calculé** |
+| « pas 66 », « une case », « une couche », « 7 µm » | les textes de la page (et la couche que la page lit par `mycelium_colonie_piece_epaisseur`), prouvés par les tests | **textes de la page** |
+| La teinte des poutres et la descente de la plaque | un dessin, sans test | **dessin** |
+| Le temps et la mémoire de l'essai | mesurés par la page, dans le navigateur | **mesuré par la page**, pas par le banc |
+
+## Ce que les tests vérifient
+
+Vingt et un tests dans les quatre fichiers de l'étape, et celui de cette section.
+
+- **`etape_31_pont.rs`** (quatre tests) : la suite commune, jouée par les fonctions du pont, est celle que le côté
+  natif recalcule sans `vitrine_colonie3d` (ligne à ligne puis en entier), avec les nombres figés de la graine 1
+  (états, essais, premier contact au pas 66) ; les six codes d'issue et les deux choix de l'essai (`EPAISSEUR`,
+  `DELTA`) sur deux hyphes verticaux faits à la main ; le premier contact des graines 1 à 40 ; et
+  `toucher_les_deux_plaques_annonce_l_essai` : `touchees == 3` si et seulement si l'essai a des nœuds tenus et des
+  nœuds poussés, graines 1 à 4 aux pas 55, 66 et 80, et aux premiers contacts 66 (graine 1), 80 (14), 89 (18) et 86
+  (33).
+- **`etape_31_nuage.rs`** (huit tests) : l'en-tête et une ligne par graine (40) ; les graines 1 à 40 redonnent leur ligne
+  au bit près, sans l'exemple (quatre tests de dix graines) ; l'exemple écrit les mêmes lignes pour les graines 1, 5
+  et 18 ; le pont lit le nuage du fichier et en tire la droite et le facteur — 40 colonies, 33 points et 7 écartées
+  (graines 5, 9, 21, 25, 34, 39 et 40, toutes par l'issue 2), chaque champ au bit de celui du fichier, la pente
+  2,546221275103947, l'ordonnée 1,2319676612770654, le `R²` 0,909159909487475, le facteur 13,155866297188142, du plus
+  petit rapport 1,8819230627637744 au plus grand 32,00601650861064, et ce que la page en écrit (2,55 ; 0,91 ; 13 ;
+  2 ; 32) ; une ligne mal écrite est refusée à son numéro, et le facteur est la médiane (des rapports 2, 4 et 10, puis
+  4 et 7).
+- **`etape_31_artefact.rs`** (trois tests) : la forme du module — il n'importe rien, toute exportation de fonction
+  commence par `mycelium`, et les 27 fonctions nouvelles sont exportées avec leur signature ; la suite de l'étape, lue
+  par Node, est chaîne pour chaîne celle du calcul natif **sans passer par `vitrine_colonie3d.rs`** (la colonie par
+  `Colonie3d`, la densité par `Cavite3d`, les plaques par `Plaques`, l'essai par `ecraser`, le nuage par une lecture
+  du fichier faite dans le test) ; le fil (`tests/etape_31/fil-wasm.mjs`) exécute `docs/ecrasement.js` et rend, aux
+  pas 10 et 100, les nombres du calcul natif, avec ses quatre tampons transférés, ses deux textes d'erreur et ses
+  quatre messages.
+- **`etape_31_page.rs`** (six tests) : le `<select id="scene">` a dix `<option>` de `"0"` à `"9"`, la dixième
+  « La pièce écrasée », et le code porte l'empreinte de `references/colonie-piece.empreinte` ; les seize éléments de
+  la pièce existent et sont demandés par `getElementById` ; la page dit ce que le chiffre est et n'est pas (le réseau
+  simulé, pas un vrai champignon ; une case de 7 µm ; les ponts qui la multiplient par 2 à 32) ; le fil est le seul
+  `new Worker(`, c'est `new Worker("ecrasement.js")`, il n'emploie ni `fetch`, ni `import`, ni `.wasm`, et chaque nom
+  `mycelium_…` qu'il emploie est une exportation du module ; la page lit ses nombres dans le module et n'écrit aucune
+  valeur du prototype en dur ; les deux scripts sont du JavaScript valide (`node --check`).
+- **`etape_31_modele.rs`** : cette section.
+
+Les tests des étapes 21, 25 et 28 passent de neuf à dix scènes : les empreintes de référence écrites dans `colonie.js`
+gagnent celle de la pièce, le `<select>` a dix `<option>`, le numéro refusé par `mycelium_colonie_choisir` passe de 9 à
+10, et les quatre `<option>` des moules sont lues à leur rang (6 à 9) au lieu d'être les dernières.
+
+## Ce qu'on voit
+
+La dixième scène, « La pièce écrasée », se choisit dans le `<select>` ; la page ouvre toujours sur la scène 0. Elle
+montre les **deux plaques** en pavés translucides, la colonie qui pousse depuis le plancher, et le bouton
+« Écraser », d'abord éteint : il s'allume quand un bout de filament touche chaque plaque — avec la graine 1, au pas 66.
+Appuyer dessus arrête la croissance et lance l'essai ; le bloc dit le pas écrasé, puis la raideur en µN par case et en
+N/m, les nœuds tenus et poussés, les poutres et les nœuds, les ponts, le plus grand effort, et le temps et la mémoire
+de l'essai. La pièce élaguée remplace la colonie : chaque poutre est teintée selon son effort normal — bleu comprimée,
+rouge tirée, gris peu chargée —, la plaque du haut descend d'une case, et chaque nœud suit son déplacement calculé,
+à sa vraie taille.
+
+Le **nuage** de la page est celui de `references/nuage-piece.txt` : graines 1 à 40 au pas 100 ; **33 colonies relient
+les deux plaques, 7 non** (graines 5, 9, 21, 25, 34, 39 et 40) ; la pente est **2,546** et le `R²` **0,909** ; les ponts
+multiplient la raideur par **13,16** en médiane, de **1,88 à 32,0** selon la colonie. Ce sont les nombres que figent les
+tests de `tests/etape_31_nuage.rs`, et la page les lit dans le module : le nuage se dessine en échelle logarithmique,
+avec ses points, sa droite et, cerclé, le point de la colonie écrasée — celui de sa graine dans le nuage au bit près,
+ou un point calculé ici si sa graine ou son pas n'y est pas.
+
+**Les mesures** : du prototype, statut **mesuré**, pas une référence. Le module passe de **268 991 octets** à la taille
+que la tâche `vitrine` de cette vague a mesurée, **418 915 octets** (`wc -c` de `docs/mycelium.wasm`). En wasm, sous Bun
+(le moteur JavaScriptCore), l'essai prend de **0,03 à 1,23 s** et la mémoire du fil monte de **24 à 263 Mo** pour les 33
+colonies qui traversent au pas 100 (graine 1 : **1,0 s** et **178 Mo**) ; Chrome et Firefox ne sont pas mesurés. Le bouton
+s'allume quand un bout de filament touche chaque plaque : sur **120 graines × 81 pas** (9 720 états) et **601 essais**,
+cela a toujours coïncidé avec un essai qui relie les plaques — **mesuré, pas prouvé** ; sinon la page dirait « ne relie
+pas les deux plaques », sans chiffre faux.
+
+## Les limites
+
+- **La raideur est celle du réseau simulé, avec des raideurs d'hyphe choisies ; aucune raideur de colonie n'est publiée.**
+  Rien ne la compare à une mesure d'un vrai mycélium.
+- **La règle de contact pèse sur `K`** : un pont par soudure d'anastomose, de mêmes raideurs qu'une hyphe, la multiplie
+  de 2 à 32 (médiane 13,16). Une vraie anastomose fond les parois, et rien ne dit qu'elle est aussi raide.
+- **Le nuage est celui d'une durée**, 100 pas : les points d'une même graine sont corrélés, et le `R²` ne dit pas la
+  précision d'une pente.
+- **La page n'est pas essayée par les tests dans un vrai navigateur** : le dessin, WebGL et la mise en page ne sont
+  vérifiés par aucun test ; seuls les nombres que la page lit le sont.
+- **Un téléphone peut manquer de mémoire** au-delà de 200 Mo : le fil s'arrête et la page le dit, sans chiffre faux.
+- La teinte des poutres et la descente de la plaque sont un dessin, sans test ; les mesures du pilote (le temps, la
+  mémoire, les 601 essais) ne sont pas rejouées.

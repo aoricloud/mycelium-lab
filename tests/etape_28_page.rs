@@ -2,12 +2,12 @@
 //!
 //! Ils font pour les scènes des moules ce que `etape_25_page.rs` fait pour les précédentes :
 //!
-//! 1. les quatre dernières `<option>` du `<select id="scene">` de `colonie.html` ont les valeurs `"5"`, `"6"`, `"7"`
+//! 1. les `<option>` de rang 6 à 9 du `<select id="scene">` de `colonie.html` ont les valeurs `"5"`, `"6"`, `"7"`
 //!    et `"8"`, dans cet ordre, et leurs textes nomment la boule, l'anneau, la brique creuse et le labyrinthe ;
 //! 2. `colonie.js` emploie `mycelium_colonie_part_remplie`, et chaque nom `mycelium_…` qu'il emploie est une
 //!    exportation de `docs/mycelium.wasm` ;
 //! 3. les empreintes écrites dans `colonie.js` (chaque suite de 64 chiffres hexadécimaux), lues dans l'ordre du
-//!    fichier, sont celles des neuf scènes dans l'ordre de leurs numéros, les quatre dernières celles de
+//!    fichier, sont celles des dix scènes dans l'ordre de leurs numéros, la sixième à la neuvième celles de
 //!    `references/colonie-boule`, `colonie-tore`, `colonie-coquille` et `colonie-labyrinthe` ;
 //! 4. `colonie.html` a des éléments d'ids « part » et « legende-moule », et `colonie.js` les demande par
 //!    `getElementById` ;
@@ -22,9 +22,9 @@ use std::process::Command;
 /// La fonction nouvelle que la page emploie pour l'espace atteint : le moteur calcule, la page dessine.
 const FONCTION_PART_REMPLIE: &str = "mycelium_colonie_part_remplie";
 
-/// Les neuf empreintes de référence, dans l'ordre des numéros de scène (0 à 8) : la page prend la sienne par le
+/// Les dix empreintes de référence, dans l'ordre des numéros de scène (0 à 9) : la page prend la sienne par le
 /// numéro de la scène.
-const REFERENCES_DES_SCENES: [&str; 9] = [
+const REFERENCES_DES_SCENES: [&str; 10] = [
     "colonie-cube.empreinte",
     "colonie-goutte.empreinte",
     "colonie-chimio.empreinte",
@@ -34,14 +34,15 @@ const REFERENCES_DES_SCENES: [&str; 9] = [
     "colonie-tore.empreinte",
     "colonie-coquille.empreinte",
     "colonie-labyrinthe.empreinte",
+    "colonie-piece.empreinte",
 ];
 
 /// Les éléments que la page demande pour l'espace atteint et la légende du moule.
 const IDS_DE_LA_PART_ET_DU_MOULE: [&str; 2] = ["part", "legende-moule"];
 
-/// Les quatre dernières scènes, dans l'ordre : leur valeur dans le `<select id="scene">` et le mot que leur texte
-/// affiche.
-const QUATRE_DERNIERES_SCENES: [(&str, &str); 4] =
+/// Les quatre scènes des moules (les `<option>` de rang 6 à 9), dans l'ordre : leur valeur dans le
+/// `<select id="scene">` et le mot que leur texte affiche.
+const SCENES_DES_MOULES: [(&str, &str); 4] =
     [("5", "boule"), ("6", "anneau"), ("7", "brique creuse"), ("8", "labyrinthe")];
 
 fn racine() -> &'static Path {
@@ -307,25 +308,25 @@ fn node_est_la() -> bool {
 // Les tests.
 // ---------------------------------------------------------------------------------------------------------------
 
-/// 1. Les quatre dernières `<option>` du `<select id="scene">` de `colonie.html` ont les valeurs `"5"`, `"6"`,
+/// 1. Les `<option>` de rang 6 à 9 du `<select id="scene">` de `colonie.html` ont les valeurs `"5"`, `"6"`,
 ///    `"7"` et `"8"`, dans cet ordre, et leurs textes nomment la boule, l'anneau, la brique creuse et le labyrinthe.
 #[test]
 #[cfg_attr(not(feature = "etape-28"), ignore)]
-fn les_quatre_dernieres_options_nomment_les_moules() {
+fn les_options_5_a_8_nomment_les_moules() {
     let html = lire_page("colonie.html");
     let options = options_et_leurs_textes(&html, "scene");
     assert!(
-        options.len() >= QUATRE_DERNIERES_SCENES.len(),
-        "le <select id=\"scene\"> n'a pas quatre <option> : {options:?}"
+        options.len() >= 5 + SCENES_DES_MOULES.len(),
+        "le <select id=\"scene\"> n'a pas neuf <option> : {options:?}"
     );
 
-    let dernieres = &options[options.len() - QUATRE_DERNIERES_SCENES.len()..];
-    for (position, (valeur, mot)) in QUATRE_DERNIERES_SCENES.iter().enumerate() {
-        let (balise, texte) = &dernieres[position];
+    let moules = &options[5..5 + SCENES_DES_MOULES.len()];
+    for (position, (valeur, mot)) in SCENES_DES_MOULES.iter().enumerate() {
+        let (balise, texte) = &moules[position];
         assert_eq!(
             valeur_attribut(balise, "value").as_deref(),
             Some(*valeur),
-            "la valeur de la {}e des quatre dernières <option> du <select id=\"scene\">, dans l'ordre",
+            "la valeur de la {}e des <option> de rang 6 à 9 du <select id=\"scene\">, dans l'ordre",
             position + 1
         );
         assert!(
@@ -352,22 +353,22 @@ fn colonie_js_emploie_part_remplie_et_les_exportations_du_module() {
     assert!(employes.contains(FONCTION_PART_REMPLIE), "colonie.js n'emploie pas {FONCTION_PART_REMPLIE}");
 }
 
-/// 3. Les empreintes écrites dans `colonie.js`, lues dans l'ordre du fichier, sont celles des neuf scènes dans
+/// 3. Les empreintes écrites dans `colonie.js`, lues dans l'ordre du fichier, sont celles des dix scènes dans
 ///    l'ordre de leurs numéros : `colonie-cube`, `colonie-goutte`, `colonie-chimio`, `colonie-mur`,
 ///    `colonie-anastomose`, `colonie-boule`, `colonie-tore`, `colonie-coquille`, `colonie-labyrinthe`.
 #[test]
 #[cfg_attr(not(feature = "etape-28"), ignore)]
-fn colonie_js_ecrit_les_empreintes_des_neuf_scenes_dans_l_ordre() {
+fn colonie_js_ecrit_les_empreintes_des_dix_scenes_dans_l_ordre() {
     let ecrites = empreintes_dans_l_ordre(&lire_le_code_de_colonie_js());
     assert_eq!(
         ecrites.len(),
         REFERENCES_DES_SCENES.len(),
-        "colonie.js n'écrit pas neuf empreintes, dans l'ordre : {ecrites:?}"
+        "colonie.js n'écrit pas dix empreintes, dans l'ordre : {ecrites:?}"
     );
     let attendues: Vec<String> = REFERENCES_DES_SCENES.iter().map(|nom| lire_empreinte_de_reference(nom)).collect();
     assert_eq!(
         ecrites, attendues,
-        "les empreintes écrites dans colonie.js, dans l'ordre, ne sont pas celles des neuf scènes"
+        "les empreintes écrites dans colonie.js, dans l'ordre, ne sont pas celles des dix scènes"
     );
 }
 
