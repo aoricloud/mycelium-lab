@@ -3114,3 +3114,228 @@ les rejouent pas.
   les deux plans, petits déplacements, comportement linéaire. Un vrai mycélium est humide, mou et non linéaire.
 - **Les mesures** viennent d'un PC Windows, en `--release`, une ou deux fois : elles donnent un ordre de grandeur, pas une
   référence. **La page (wasm) n'est pas mesurée**, et **la page ne montre encore rien de cette étape.**
+
+# La pièce écrasée et le nuage en volume (étape 30, marche 4 de la 3D)
+
+**Ce nombre dépend du choix des plaques et de la règle de contact.** L'étape relie enfin la colonie en volume au solveur de
+l'étape 29. Elle tire d'une colonie simulée (`Colonie3d`) un **réseau de poutres en volume** (`src/ecrasement.rs`), pose la
+colonie **entre deux plaques** (une couche de cases au plancher, une au plafond), pousse celle du haut vers le bas et lit la
+**raideur** `K` : la force qu'il faut pour un déplacement donné. Puis (`src/nuage3d.rs`) elle lit, pour beaucoup de colonies,
+la **densité** et la **raideur**, et ajuste une droite en log-log, comme l'étape 17. **C'est un modèle à nous, pas une
+reproduction** : **aucune raideur de colonie n'est publiée**, il n'y a rien à reproduire, et le banc **ne prédit pas la
+résistance d'un vrai matériau**. Les raideurs d'hyphe sont celles que l'appelant donne (`HYPHE`), les mêmes pour toutes les
+poutres. Le noyau ne change pas : il ne connaît ni l'écrasement ni le nuage en volume. La page ne montre pas encore la pièce.
+
+## Les nombres, et leur statut
+
+Les statuts sont ceux des étapes 15 et 29 : **lu à la source** (le nombre est dans un texte relu), **calculé** (tiré d'un
+nombre lu par un calcul écrit, sans mesure publiée), **choix** (décidé par ce banc), **dérivé** (calculé à la main ou en
+fractions exactes, sans source publiée), **mesuré** (une mesure du pilote, un ordre de grandeur).
+
+| Quoi | D'où | Statut |
+|---|---|---|
+| `EI` = 18,3 µN·µm² : la raideur en flexion d'une hyphe d'*A. niger* ; une case = 7 µm, donc `EI` = 18,3/49 µN·case² | Brinkmann et coll. 2024, *Frontiers in Bioengineering and Biotechnology* (lu à l'étape 15) ; la case est celle de M2 | **lu à la source** (`EI`) ; **choix** (la case) |
+| `EA` = 22,9 µN : la raideur axiale | le calcul de l'étape 15 (le module de la flexion pris isotrope, fois l'aire de la paroi) ; l'article ne donne aucune raideur axiale | **calculé** |
+| `GJ = EI / (1 + ν)` avec `ν` = 0,3 : la raideur en torsion (un tube mince, `J = 2I`) | aucune source lue | **choix** |
+| La règle de contact : une pointe anastomosée est reliée au point le plus proche du segment visé par un pont de mêmes raideurs que l'hyphe | aucune : le noyau ne crée aucun segment pour une anastomose ; c'est la règle de l'étape 15 | **choix** |
+| `COURT` = 0,01 case (0,07 µm) : la longueur sous laquelle une poutre est fondue | celui de l'étape 15, repris tel quel | **choix** |
+| Les plaques : une couche de cases chacune (celle du plancher, celle du plafond) | aucune | **choix** (le nombre en dépend) |
+| La règle d'héritage des plaques : l'appartenance se lit avant la fonte, un nœud qui en absorbe un autre prend sa plaque | aucune | **choix** |
+| La durée de la scène : 100 pas | aucune | **choix** |
+| Les raideurs exactes des colonies faites à la main (dix dessins, la torsion de la manivelle) | fractions exactes, recalculées à part du dépôt par le prototype (en deux méthodes) et par le juge (en trois écritures) | **dérivé** |
+| `K` des colonies simulées, la pente et le `R²` du nuage | ce banc | **mesuré**, puis figé comme une non-régression ; **aucune raideur de colonie n'est publiée** |
+
+## Ce que fait le code
+
+**Le réseau** (`ecrasement`).
+
+- **Les nœuds et les poutres.** Comme à l'étape 15, une colonie est un arbre : un nœud par bout de segment, **égal bit à bit**
+  (`-0.0` compté comme `0.0`), une poutre par segment, `EA`, `EI` et `GJ` uniformes (`Hyphe3d`).
+- **Les contacts** (`contacts`). Une anastomose ne crée aucun segment : on **rejoue** la recherche du noyau, le même
+  `Index3d`, rempli dans le même ordre et interrogé juste après chaque segment, avec la même règle de l'obstacle. Le rejeu a
+  autant de contacts que `nb_anastomoses()`, et les tests le recomptent.
+- **La coupe et le pont.** Le segment visé est coupé au point le plus proche de la pointe (un nœud de plus) et un pont va de
+  ce point à la pointe ; une pointe qui se projette au-delà d'un bout est reliée à ce bout, sans coupe.
+- **La fonte.** Une poutre de moins de `COURT` est fondue : ses deux nœuds n'en font plus qu'un (pour un pont, la pointe
+  rejoint son point d'arrivée ; ailleurs, le nœud le plus récent rejoint le plus ancien), tant qu'une poutre est trop
+  courte. Sans elle, la colonie est un mécanisme pour le solveur.
+- **Les plaques** (`Plaques`). La plaque du bas est faite des `epaisseur` premières couches de cases (`0 ≤ ⌊z⌋ < epaisseur`),
+  celle du haut des `epaisseur` dernières. **L'appartenance à une plaque se lit sur la position d'origine du nœud, avant la
+  fonte** ; un nœud qui en absorbe un autre **prend sa plaque** s'il n'en a pas, donc **un nœud de plaque n'est jamais perdu**.
+  Si les deux nœuds sont dans deux plaques différentes, la fonte est refusée. Lue après la fonte, la plaque du haut d'une
+  hyphe qui la touche à peine pourrait disparaître : un test le montre.
+- **L'élagage** (`elaguer`). Une branche pendante ne porte rien : la retirer ne change ni la raideur, ni les réactions, ni
+  l'énergie. L'élagage est **exact**, et il rend le calcul **bien posé** : le plus petit mode du système remonte de plus de
+  deux ordres de grandeur. Tout nœud hors des plaques qui n'a qu'une poutre (ou aucune) est retiré, tant qu'il en reste ; un
+  nœud de plaque ne l'est jamais.
+- **L'essai** (`pousser`). Les nœuds de la plaque du bas sont **encastrés** (leurs six degrés de liberté à zéro), ceux de la
+  plaque du haut descendent de `delta` (`w = −delta`, les cinq autres degrés de liberté à zéro). `F` est la somme des forces
+  que la plaque du haut exerce vers le bas, et **`K = F / delta`**. L'énergie est `½ K delta²`. **Une colonie qui ne relie
+  pas les deux plaques a `K = 0`, sans calcul** et sans erreur : une plaque vide, ou aucun chemin de poutres de l'une à
+  l'autre.
+- **Les refus** (`ErreurReseau3d`), jamais un nombre à la place : `DonneeInvalide` (une raideur, `delta` ou `court` qui n'est
+  pas un nombre valide ; des plaques qui se chevauchent ; une coordonnée de plus de 1e50 ; un segment nul ; un contact hors
+  liste ; un nœud fondu dans deux plaques), `TropGrand` (le plafond du solveur creux, `TERMES_MAX`) et `Mecanisme` (celui du
+  solveur de l'étape 29).
+- **La chaîne** (`ecraser`) : `contacts`, `extraire`, `elaguer`, `pousser`, avec `COURT`. Elle rend la taille du réseau entier,
+  le réseau élagué et l'essai.
+- **Les unités** : `K` sort en µN par case, et `K / 7` en N/m (`en_newtons_par_metre`).
+- Seulement `+ − × ÷`, `sqrt`, `floor`, `clamp`, des boucles dans un ordre fixe, une `BTreeMap` et des `Vec` : le même
+  résultat, bit à bit, sur toutes les machines.
+
+**Le nuage** (`nuage3d`).
+
+- **La densité** (`Cavite3d::densite`) : la longueur d'hyphe dans la cavité, divisée par le nombre de cases libres (une
+  longueur par volume). Sans case libre, ou avec un segment hors de la boîte ou dans une case bloquée, il n'y a pas de
+  densité : `None`.
+- **Un point ou une raison, par colonie** (`Nuage3d::ranger`). Une colonie qui traverse, avec `ρ > 0` et `K > 0`, est un point
+  `(graine, pas, ρ, K, nœuds)`. Une autre est **écartée avec sa raison** (`NeTraversePas`, `TropGrande`, `Mecanisme`, ou
+  `Refus` avec son texte), et `comptes` les compte : leur somme est le nombre de colonies rangées, aucune n'est perdue.
+- **La droite** (`droite`) : celle de l'étape 17 (`nuage::ajuster`, réemployée telle quelle), les moindres carrés de `log K`
+  sur `log ρ`. Ce module ne calcule aucune raideur : il la reçoit comme un nombre.
+
+## La scène colonie-piece
+
+`scenarios/colonie-piece.txt`, lignes telles que le fichier les écrit :
+
+```
+cube 16 16 16
+substrat 1.0 0.15
+spore 8 8 0
+croissance 0.4 6 35 20
+couplage 0.1 0.5
+thigmotropisme 35
+anastomose 0.5 10
+duree 100
+```
+
+- **`cube 16 16 16`** : une pièce de 16 cases de côté ; les plaques sont la couche `z = 0` et la couche `z = 15`.
+- **`spore 8 8 0`** : la spore est posée **au plancher**, au milieu : la colonie pousse vers le plafond, et c'est ce qui lui
+  permet de relier les deux plaques.
+- **`substrat`, `croissance`, `couplage`** : la croissance et le couplage de `colonie-cube`.
+- **`thigmotropisme 35`** : celui de `colonie-mur` (sans obstacle, il ne change pas la croissance, seulement l'écriture
+  canonique).
+- **`anastomose 0.5 10`** : celle de `colonie-anastomose` ; **l'anastomose ferme des boucles** dans le réseau : ses ponts
+  sont les seules boucles du réseau de poutres, et la règle de contact pèse sur `K` (voir les mesures).
+- **`duree 100`** : 100 pas, un **choix**.
+
+À la graine 1, au pas 100 : 25 548 segments, 3 947 ramifications, 2 008 anastomoses (comptés par les tests).
+
+## Les mesures
+
+Mesuré par le prototype, sur un PC Windows, en `--release`, **pendant que d'autres calculs tournaient** : les temps et les
+mémoires sont des **ordres de grandeur**. Statut : **mesuré**, pas une référence.
+
+- **La traversée.** Graines 1 à 40, au pas 100 : 33 colonies traversent, chacune par au moins 338 nœuds dans la plaque du
+  haut et 30 dans celle du bas ; **aucune n'est refusée**.
+- **La raideur.** `K` va de 0,150 à 19,8 µN par case, de médiane 12,9 µN par case, soit 1,85 N/m. La graine 1 : `K` =
+  8,288874017 µN par case, **rejoué identique sous Linux** ; les tests la figent à 1e-6 près, avec les bits de la solution.
+  Pour cette colonie : 26 090 nœuds au réseau entier, 20 805 après l'élagage, 1 997 ponts, 1 424 nœuds tenus et 1 925 poussés.
+- **Le temps et la mémoire.** Pour les graines 1 à 4, la chaîne entière (simulation, réseau, calcul) prend de 0,7 à 1,6 s et
+  de 170 à 250 Mo.
+- **La précision.** Le plus petit mode du système est d'au moins 1,6e-10 au pas 100 (160 fois le seuil de 1e-12). Deux ordres
+  d'élimination rendent `K` à 2,9e-9 près (huit chiffres).
+- **Les sensibilités** (médiane des colonies, au pas 100) :
+  - `ν` de 0 à 0,5 change `K` de +2,7 % à −1,5 % ;
+  - des plaques de deux couches l'élèvent de 30 % ;
+  - **les ponts d'anastomose le multiplient par 13** (de 1,9 à 32) : **la règle de contact pèse plus que tout le reste.**
+- **Le nuage** (graines 1 à 40, pas 60 à 140 : 282 points, 78 colonies qui ne traversent pas) : en log-log, **une pente de
+  2,32 et un `R²` de 0,934 avec les ponts** ; **1,25 et 0,595 sans eux**. La pente 2 des mousses ouvertes (Gibson et Ashby,
+  de seconde main à l'étape 17) est un **repère**, pas une cible : rien n'est réglé pour l'approcher. Les points d'une même
+  graine sont corrélés (la même colonie à des âges différents), et le `R²` ne dit donc pas la précision d'une pente.
+
+## Les cas exacts
+
+Dix colonies faites à la main (`EA` = 5, `EI` = 3, `GJ` = 2, des coordonnées exactes en `f64`), dont chacune a son réseau
+entier et élagué, ses ponts et sa raideur comptés sur le dessin, avec et sans contacts :
+
+| Colonie | `K` exact |
+|---|---|
+| Une hyphe verticale en quatre segments inégaux, de longueur 4 | `EA/L` = 5/4 |
+| Une poutre inclinée, deux segments, encastrée aux deux plaques | 9288/16807 |
+| Deux hyphes en parallèle | 185/108 |
+| Deux poutres en série par un coude à 90° | 223340/401541 |
+| Une manivelle (quatre poutres dans trois directions : la torsion compte) | 126828222300/2000051806547 |
+| Une boucle fermée par un pont, contre 5/4 sans le contact | 5/2 |
+| Une hyphe qui ne touche que le plancher | 0 : elle ne traverse pas |
+| La poutre inclinée et une branche pendante, que l'élagage retire | 9288/16807 |
+| Un segment de 1/256 de case dans une ligne droite, fondu | 5/4 |
+| Un pont qui porte (il fléchit), contre 5/4 sans le contact | 7855/4898 |
+
+La torsion ne compte que dans la manivelle : à `GJ` = 3, 30/13, 2 et 6, ses raideurs sont celles des fractions écrites dans le
+test, et la verticale, l'inclinée et le coude, qui ne tordent rien, ont la même raideur à `GJ` = 1e-3 et à `GJ` = 1e3.
+
+## Ce qu'on voit
+
+L'aperçu `apercus/etape-30-piece-cote.png` (`cargo run --release --example apercus_etape_30`) montre la pièce de la graine 1 au
+pas 100, écrasée entre ses deux plaques (une couche chacune, déplacement 1), vue de côté (256 × 256 pixels). Les deux
+plaques sont en gris clair, le plancher en bas et le plafond en haut ; entre elles, le réseau élagué, chaque poutre colorée
+selon son effort normal : du gris au bleu si elle est comprimée, du gris au rouge si elle est tirée. Presque toutes les
+poutres restent grises. Les bleues, comprimées, sont peu nombreuses, longues et à peu près verticales, d'une plaque à l'autre ;
+les rouges, tirées, plus pâles, sont plus courtes et à peu près horizontales : **l'effort passe par quelques chemins**.
+
+Pour les mesures, `examples/mesure_ecrasement.rs` : `cargo run --release --example mesure_ecrasement -- une 1 100` écrit les
+nombres d'une graine à un pas (les autres commandes de l'exemple sont `campagne`, `regles`, `poisson`, `nuage` et
+`simulation`). Le temps se mesure de l'extérieur, jamais dans l'exemple.
+
+## Ce que les tests vérifient
+
+- **`etape_30_cas.rs`** (des colonies en volume faites à la main) : les dix colonies (nœuds, poutres, ponts ; `K` exact avec et
+  sans contacts, l'énergie `½ K` ; une colonie qui ne traverse pas a `K = 0` et aucune solution) ; la torsion de la manivelle
+  pour quatre `GJ`, et son absence ailleurs ; **la fonte au plafond et au plancher garde la plaque du nœud fondu**, par un
+  pont aussi, et lue après la fonte la colonie ne traverserait plus ; la coupe au point le plus proche et le pont (de ce
+  point à la pointe, ou du bout visé ; deux contacts donnés dans le désordre ; une pointe sur le segment, sans pont) ; la
+  fonte (la cascade, deux passages, le seuil tout juste, deux colonies simulées dont aucune poutre n'est plus courte que
+  `COURT`) ; les plaques (neuf cotes, des plaques de deux couches, deux plaques refusées) ; deux plaques pour un même nœud
+  fondu, refusées ; l'hyphe du banc (`HYPHE` au bit près) et les unités.
+- **`etape_30_colonie.rs`** (la pièce) : la scène (ses lignes, l'empreinte de `references/`, les comptes de la graine 1) ; la
+  raideur de la graine 1 (`K` = 8,288874017 à 1e-6 près, le plus petit mode) et **les bits** de son réseau et de sa solution,
+  par une empreinte ; les contacts rejoués sont les anastomoses du noyau (graines 1 à 12, trois pas chacune), **et les
+  cibles celles d'un parcours de tous les segments** ; la règle de l'obstacle (mille obstacles : sans elle, le rejeu diffère
+  du noyau pour 3 graines sur 4) ; sans fonte, une colonie de 3 015 nœuds est un mécanisme, fondue elle se résout (3 011 nœuds,
+  un arbre sans remplissage, huit ponts qui la raidissent) ; l'élagage ne change pas la raideur et relève le plus petit mode
+  (17 251 nœuds, 4 722 après) ; `ecraser` est la chaîne à la main, selon l'épaisseur des plaques (une et deux couches), et une
+  traction rend la même raideur.
+- **`etape_30_invariants.rs`** (deux dessins à la main, trois colonies simulées) : l'équilibre des forces et des moments, un
+  nœud libre sans réaction, l'énergie `½ K` et la somme de celle des poutres ; `K` ne dépend pas de `delta` (une traction
+  comprise) ; `EA`, `EI` et `GJ` fois 3 donnent `K` fois 3 ; l'élagage ne change ni la raideur ni les plaques et se fait
+  d'un coup ; un pont n'abaisse pas `K`, et retirer une poutre ne l'élève jamais ; deux exécutions égales au bit près ; les
+  données invalides, refusées, jamais un nombre ; une boucle flottante est un mécanisme ; deux morceaux, un par plaque, que
+  rien ne relie, ont `K = 0` ; les raisons du nuage ; le noyau qui ne connaît ni `ecrasement` ni `nuage3d`.
+- **`etape_30_nuage.rs`** : la densité par case libre (les cas limites : une case bloquée, hors de la boîte, la face haute),
+  l'ordre des cases de la cavité (`x` puis `y` puis `z`), un point ou une raison, **jamais rien** (seize colonies écartées,
+  leurs raisons et leurs comptes, dont la somme est le nombre de colonies) ; la droite d'un nuage fait à la main (`K = 3 ρ²` :
+  pente 2, `R²` = 1, dans les deux ordres) ; un petit nuage simulé (graines 1 à 8, pas 70 et 90 : 14 points, 2 colonies qui
+  ne traversent pas, pente 2,0611 et `R²` 0,9194 à 1e-6 près, **figés comme une non-régression, jamais comme une cible**) ;
+  les paires sont les points dans leur ordre.
+- **`etape_30_modele.rs`** : cette section.
+
+## Ce que les tests ne vérifient pas
+
+- Que la raideur de la pièce ressemble à celle d'un vrai mycélium : rien ne la compare à une mesure.
+- Les mesures du pilote (les 40 graines, le nuage de 282 points, les sensibilités, les temps et les mémoires) : elles ne sont
+  pas rejouées ; seul l'exemple les calcule.
+- Windows : les bits de la graine 1 sont ceux de Linux et du prototype ; la CI le dira.
+- La page : rien de cette étape n'y est, et la pièce n'y est pas montrée.
+- Le rejeu des contacts après un changement du noyau : il **copie** la règle du noyau ; les tests le comparent au noyau sur
+  les scénarios cités seulement.
+- Les nombres d'une colonie simulée (`K` de la graine 1, la pente du petit nuage) : ce sont ceux que ce code rend, ils figent
+  le calcul, ils ne le prouvent pas.
+
+## Les limites
+
+- **La règle de contact décide de `K`, et n'est pas une mesure.** Les ponts d'anastomose multiplient `K` par 13 : une vraie
+  anastomose fond les parois, et rien ne dit qu'elle est aussi raide qu'une poutre de mêmes `EA`, `EI` et `GJ`. Un nombre
+  de cette étape dit ce que fait cette règle, pas ce que fait un mycélium.
+- **Le nombre dépend de l'épaisseur des plaques** (une couche : un choix) : deux couches élèvent `K` de 30 % (médiane).
+- **Un modèle à nous, pas une raideur de matériau.** `EA`, `EI` et `GJ` sont uniformes ; `GJ` est un choix sans source lue ;
+  Euler-Bernoulli pour des poutres trapues, sans cisaillement ; petits déplacements, comportement linéaire.
+- **Le plafond du solveur creux.** Au pas 100, 14 graines sur 40 demandent plus de 4 millions de termes de `L` (jusqu'à
+  4,67 millions) : **la page devra en tenir compte.** Le plafond est de 20 000 000.
+- **La mémoire est surtout l'assemblage des poutres**, pas la factorisation (étape 29).
+- **Deux graines (21 et 34) gardent une pointe posée au plancher qui n'avance plus** : c'est le noyau de l'étape 20, pas cette
+  étape, et elle n'y change rien.
+- **Les points d'une même graine sont corrélés** : une pente de nuage n'a pas la précision que son `R²` laisse croire ; la
+  pente 2 est un repère, pas une cible.
+- **Les mesures** viennent d'un PC Windows, en `--release`, pendant que d'autres calculs tournaient : un ordre de grandeur.
+- **La page ne montre pas encore la pièce.**
