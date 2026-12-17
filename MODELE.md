@@ -1495,8 +1495,14 @@ plus bas), et rien ne dit qu'une largeur est plus juste qu'une autre. D'une grai
 0,0022 à 0,53 µN par case (mesuré sur la colonie de démonstration : graines 1 à 120, de 40 à 100 pas de 10 en 10, soit 840 essais, dont
 169 traversent la boîte avec au plus 1 000 nœuds ; 606 ne la traversent pas encore et 65 dépassent le plafond ; d'autres graines ou
 d'autres pas peuvent sortir de cette fourchette). Le banc **ne prédit pas la résistance d'un vrai matériau** : il calcule la raideur du réseau qu'il a
-simulé, avec des raideurs d'hyphe que l'appelant donne. **Aucune raideur de colonie n'est publiée** : il n'y a rien à
-reproduire, et aucun nombre de cette étape n'est « lu à la source » en tant que raideur de colonie. Le solveur est celui des
+simulé, avec des raideurs d'hyphe que l'appelant donne. **Aucune raideur de colonie n'est publiée** à cette échelle
+(une colonie seule, poussée d'une spore ; une recherche du 17/12/2026 n'en a trouvé aucune) : il n'y a rien à
+reproduire, et aucun nombre de cette étape n'est « lu à la source » en tant que raideur de colonie. Des modules de
+**mycélium pur** sont publiés, à une autre échelle : une mousse de 30 à 50 kg/m³, essayée en traction et en
+compression, a un module de 600 à 2 000 kPa, qui varie comme le carré de sa densité (Islam et coll. 2017,
+*Scientific Reports* 7:13070) ; des films de *Schizophyllum commune*, 0,47 GPa en traction (Appels et coll. 2020,
+*Communications Biology* 3:334). Ce sont des matériaux de quelques centimètres, faits de milliers de colonies mêlées
+et séchés : le banc ne s'y compare pas. Le solveur est celui des
 étapes 13 et 14 ; **le noyau ne change pas** (aucun champ, aucun accesseur : les empreintes sont celles du dépôt).
 
 ## Les nombres, et leur statut
@@ -1512,7 +1518,7 @@ publiée. **Choix** : décidé par ce banc. **Dérivé** : calculé à la main o
 | La règle de contact : une pointe anastomosée est reliée au point le plus proche du segment visé, par une poutre de mêmes `EA` et `EI` | aucune : le noyau ne crée aucun segment pour une anastomose | **choix** |
 | Les mors : une colonne de cases par bord, les trois degrés de liberté de chaque nœud imposés | aucune | **choix** (le nombre en dépend) |
 | `COURT` = 0,01 case (0,07 µm) : la longueur sous laquelle une poutre est fondue | la mesure ci-dessous | **choix** (il change `K` de quelques millièmes) |
-| `K` de la colonie de démonstration : 0,0752 µN par case, soit 0,0107 N/m | ce banc | **calculé** ; aucune raideur de colonie n'est publiée |
+| `K` de la colonie de démonstration : 0,0752 µN par case, soit 0,0107 N/m | ce banc | **calculé** ; aucune raideur de colonie n'est publiée à cette échelle |
 | Les raideurs exactes des neuf colonies faites à la main (voir plus bas) | fractions exactes, calculées à part du dépôt par deux solveurs écrits séparément (le prototype, le juge) ; le Z et le pont qui porte aussi par une autre méthode (les forces, sans matrice de raideur) | **dérivé** |
 
 ## Ce que fait le code
@@ -3124,7 +3130,8 @@ l'étape 29. Elle tire d'une colonie simulée (`Colonie3d`) un **réseau de pout
 colonie **entre deux plaques** (une couche de cases au plancher, une au plafond), pousse celle du haut vers le bas et lit la
 **raideur** `K` : la force qu'il faut pour un déplacement donné. Puis (`src/nuage3d.rs`) elle lit, pour beaucoup de colonies,
 la **densité** et la **raideur**, et ajuste une droite en log-log, comme l'étape 17. **C'est un modèle à nous, pas une
-reproduction** : **aucune raideur de colonie n'est publiée**, il n'y a rien à reproduire, et le banc **ne prédit pas la
+reproduction** : **aucune raideur de colonie n'est publiée** à cette échelle
+(une colonie seule ; voir l'étape 15), il n'y a rien à reproduire, et le banc **ne prédit pas la
 résistance d'un vrai matériau**. Les raideurs d'hyphe sont celles que l'appelant donne (`HYPHE`), les mêmes pour toutes les
 poutres. Le noyau ne change pas : il ne connaît ni l'écrasement ni le nuage en volume. La page ne montre pas encore la pièce.
 
@@ -3145,7 +3152,7 @@ fractions exactes, sans source publiée), **mesuré** (une mesure du pilote, un 
 | La règle d'héritage des plaques : l'appartenance se lit avant la fonte, un nœud qui en absorbe un autre prend sa plaque | aucune | **choix** |
 | La durée de la scène : 100 pas | aucune | **choix** |
 | Les raideurs exactes des colonies faites à la main (dix dessins, la torsion de la manivelle) | fractions exactes, recalculées à part du dépôt par le prototype (en deux méthodes) et par le juge (en trois écritures) | **dérivé** |
-| `K` des colonies simulées, la pente et le `R²` du nuage | ce banc | **mesuré**, puis figé comme une non-régression ; **aucune raideur de colonie n'est publiée** |
+| `K` des colonies simulées, la pente et le `R²` du nuage | ce banc | **mesuré**, puis figé comme une non-régression ; **aucune raideur de colonie n'est publiée** à cette échelle |
 
 ## Ce que fait le code
 
@@ -3393,7 +3400,8 @@ Les fonctions exportées nouvelles, par familles :
 
 ## La référence
 
-Aucune raideur de colonie n'est publiée : il n'y a rien à reproduire, et la page ne calcule rien — elle lit le module et
+Aucune raideur de colonie n'est publiée à cette échelle (une colonie seule ; voir l'étape 15) : il n'y a rien à
+reproduire, et la page ne calcule rien — elle lit le module et
 dessine. La scène est celle de l'étape 30, et l'essai est celui de l'étape 30, avec ses deux choix (`EPAISSEUR` = 1,
 `DELTA` = 1,0). Chaque nombre affiché a son statut, ceux de l'étape 30 : **calculé** (tiré d'un nombre lu par un calcul
 écrit, sans mesure publiée), **mesuré** (une mesure du pilote, un ordre de grandeur), et, pour ce qu'aucun test ne
@@ -3474,7 +3482,9 @@ pas les deux plaques », sans chiffre faux.
 
 ## Les limites
 
-- **La raideur est celle du réseau simulé, avec des raideurs d'hyphe choisies ; aucune raideur de colonie n'est publiée.**
+- **La raideur est celle du réseau simulé, avec des raideurs d'hyphe choisies ; aucune raideur de colonie n'est publiée
+  à cette échelle.** Des mousses et des films de mycélium pur, de quelques centimètres, ont des modules publiés
+  (voir l'étape 15).
   Rien ne la compare à une mesure d'un vrai mycélium.
 - **La règle de contact pèse sur `K`** : un pont par soudure d'anastomose, de mêmes raideurs qu'une hyphe, la multiplie
   de 2 à 32 (médiane 13,16). Une vraie anastomose fond les parois, et rien ne dit qu'elle est aussi raide.
