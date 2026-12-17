@@ -3495,3 +3495,108 @@ pas les deux plaques », sans chiffre faux.
 - **Un téléphone peut manquer de mémoire** au-delà de 200 Mo : le fil s'arrête et la page le dit, sans chiffre faux.
 - La teinte des poutres et la descente de la plaque sont un dessin, sans test ; les mesures du pilote (le temps, la
   mémoire, les 601 essais) ne sont pas rejouées.
+
+# La recherche de variantes de la pièce (étape 32, marche 5 de la 3D)
+
+`src/recherche.rs` décrit une **variante** de la scène `colonie-piece` (la pièce écrasée de l'étape 30) : on ne change
+que la spore, la nourriture et le moule ; le reste est la scène (le cube de 16 cases, les deux plaques d'une couche,
+100 pas, la croissance, le couplage, le thigmotropisme et l'anastomose de la pièce). Une variante s'écrit en scénario,
+se tire au hasard, se mesure sur une graine, et des variantes se classent par la médiane d'un critère. **Une
+recherche, pas une optimisation prouvée** ; le banc **ne prédit pas** la résistance d'un vrai matériau ; « la
+meilleure » est la meilleure de ce tirage, sur ces graines, pour ce critère. Le noyau ne change pas.
+
+## La variante
+
+- **La spore** : une case de la cavité.
+- **La nourriture** : la quantité déposée dans chaque case (de 0,50 à 2,00, contre 1 dans la pièce) et 0, 1 ou 2
+  gouttes (de 100 à 1 000).
+- **Le moule** : plein (pas de moule), une colonne (un pavé vertical), une brique creuse fermée ou un tube (la même
+  brique, ouverte en haut et en bas), toujours du plancher au plafond.
+
+La variante 0, `Variante::ordinaire()`, est la pièce, au bit près (son empreinte est celle de
+`references/colonie-piece.empreinte`). **Le tirage n'allume jamais le chimiotropisme** : la recherche garde le
+champignon de la pièce. Pourquoi, statut **mesuré** (par le pilote, 10 graines par cas, sur Windows) : une goutte
+seule ne change presque rien (`K` 14,0 contre 13,7) ; c'est le chimiotropisme qui agit (18 à 19), même avec une goutte
+vide ; tiré avec les gouttes, il aurait fait attribuer aux gouttes ce qui vient d'un comportement du champignon.
+
+## La mesure
+
+Pour une variante et une graine, la colonie est regardée du pas 0 au pas 100 :
+
+- **le premier contact** : le premier pas où des bouts de filament touchent les deux plaques (la règle du bouton
+  « Écraser » de la page) ;
+- **le mi-remplissage** : le premier pas où la colonie a atteint la moitié des cases de son moule ;
+- à la fin, la longueur totale de filament `L`, la densité, l'essai de l'étape 30 et sa raideur `K` (nulle si la
+  colonie ne relie pas les plaques ; un refus garde son code).
+
+## Les critères
+
+- **La raideur** `K` ;
+- **la raideur pour son poids** `K / L` (à filament uniforme, `L` est le poids de la pièce) ;
+- **le temps de remplissage** (le mi-remplissage, plus petit = meilleur ; jamais atteint : le pire).
+
+Un refus compte 0, le pire, pour les deux raideurs. Ce sont des **choix** du banc, comme le seuil de la moitié.
+
+## Le bilan
+
+Le bilan d'une variante sur ses graines donne la médiane, les quartiles (les charnières de **Tukey**), le minimum et
+le maximum. Le classement se fait par la médiane, à égalité le plus petit numéro. **La supériorité** d'une variante
+sur une autre est la part des paires (une graine de chacune) où la première l'emporte, une égalité comptant pour
+moitié : la statistique de **Mann** et Whitney divisée par le nombre de paires. Elle se dit : « si l'on tire une
+colonie de chaque, elle l'emporte X fois sur 10 ».
+
+## La recherche
+
+La recherche est gardée dans `references/recherche-piece.txt` (des tests en refont des lignes au bit près, sans
+l'exemple) et jouée par `examples/recherche_piece.rs` (`variantes`, `mesurer`, `bilan`, `confirmer`, `rendre` ; une
+colonie par processus, en `--release`) : la variante 0 et 240 variantes tirées d'un seul `Alea` de graine 2026 ;
+chacune sur les graines 1 à 6 ; pour chaque critère, les 5 meilleures par la médiane ; puis la variante 0 et ces
+variantes sur les graines neuves 101 à 140, qu'elles n'avaient jamais vues. Ce protocole est un **choix**. Calculée
+le 17/12/2026 sur une VM Linux : 1 966 colonies en 6 minutes sur 6 processus, aucun refus du calcul.
+
+## Ce que la recherche donne
+
+Statut **mesuré** (ce sont les nombres de ce fichier ; les tests les figent, ils ne les prouvent pas) :
+
+- **la raideur** : la meilleure sur les graines neuves, la variante 101 (un tube de 11 × 13 cases, paroi de 5, 1,89
+  fois la nourriture), médiane 47,2 µN par case contre 10,5 pour la pièce ; elle l'emporte 8,16 fois sur 10 (8 de
+  ses 40 graines ne relient pas les plaques) ; la variante 77 (41,7) les relie 40 fois sur 40 et l'emporte 10 fois
+  sur 10 ;
+- **la raideur pour son poids** : la variante 123 (une colonne de 3 × 4 cases, 1,57 fois la nourriture), médiane
+  0,0207 contre 0,0016 (µN par case et par case de filament) ; 9,55 fois sur 10 ;
+- **le temps de remplissage** : la variante 180 (une colonne de 6 × 3 cases, 1,14 fois la nourriture), 33 pas contre
+  79 ; 9,95 fois sur 10 ;
+- **les 15 variantes rejouées** battent toutes la pièce, de 8,16 à 10 fois sur 10 ; mais la meilleure ne bat la
+  deuxième que 5,9, 6,3 et 5,2 fois sur 10 : **presque à pile ou face**. Ce que la recherche trouve, ce sont des
+  familles (des tubes et des colonnes étroites, plus de nourriture), pas une gagnante ;
+- **le bruit** : l'écart interquartile des médianes des variantes vaut 2,08, 2,37 et 1,25 fois la médiane des écarts
+  interquartiles entre les graines d'une même variante ; avec les mêmes valeurs mélangées au hasard entre les
+  variantes, ce rapport vaut environ 0,55 et n'a jamais atteint 0,75 en 2 000 mélanges (calcul du pilote, hors du
+  dépôt) : les variantes diffèrent bien plus que le hasard des graines.
+
+## Ce que les tests vérifient
+
+- **`etape_32_variante.rs`** : la variante de la pièce et son texte contre le contrat, les formes de moule et leur
+  cavité, l'écriture et la relecture au bit près, les refus de `lire`, les bornes du tirage, et le noyau qui ne
+  connaît pas la recherche.
+- **`etape_32_tirage.rs`** : les constantes et les bornes, le tirage reproductible et figé de la graine 2026, le
+  nombre fixe d'appels à l'aléa, et les tirages dans les bornes, lisibles et constructibles dans leur cavité.
+- **`etape_32_mesure.rs`** : la variante 0 redonne la pièce au bit près, `mesurer` est la chaîne faite à la main, les
+  mesures figées se refont au bit près, le dernier pas et la moitié exacte comptent, la ligne de mesure se relit.
+- **`etape_32_classement.rs`** : les critères, la médiane, les quartiles de Tukey, l'écart interquartile, le bilan,
+  le classement et la supériorité de Mann-Whitney, sans tolérance.
+- **`etape_32_reference.rs`** : les parties du fichier, la variante 0 et les variantes tirées de 2026, les mesures
+  relues et ordonnées, les sélections, les mesures neuves sur 101 à 140 et des lignes refaites au bit près.
+- **`etape_32_modele.rs`** : cette section.
+
+## Les limites
+
+- **La meilleure du simulateur**, pour ses choix (la règle des ponts d'anastomose, les plaques d'une couche, les
+  raideurs d'hyphe).
+- **Les gagnantes prennent les pentes faciles** : plus de nourriture rend plus raide, et la meilleure de la raideur
+  est près du plafond de 2,00 ; un plafond plus haut donnerait sans doute plus ; un petit moule se remplit vite et
+  serre le filament.
+- **Le temps de remplissage se compte dans le moule** et récompense les petits moules.
+- **Un tirage au hasard** dans un espace choisi, pas une optimisation de forme.
+- **La spore n'est au plancher que dans peu de variantes** ; le chimiotropisme n'est pas tiré.
+- **La page ne montre pas encore la recherche.**
