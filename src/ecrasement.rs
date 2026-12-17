@@ -2,7 +2,8 @@
 //!
 //! C'est le réseau de l'étape 15, une coordonnée de plus : on tire d'une colonie simulée ([`Colonie3d`]) un **réseau de
 //! poutres en volume** ([`crate::poutres3d`] : étirement, flexion et torsion, six degrés de liberté par nœud), on
-//! l'**écrase entre deux plaques** et on lit sa **raideur** `K`. **Aucune raideur de colonie n'est publiée** : ce module
+//! l'**écrase entre deux plaques** et on lit sa **raideur** `K`. **Aucune raideur de colonie n'est publiée** à cette
+//! échelle (une colonie seule ; voir `MODELE.md`, étape 15) : ce module
 //! calcule la raideur du réseau que le banc a simulé, avec des raideurs d'hyphe données par l'appelant, pas celle d'un
 //! matériau. Le nombre dépend du choix des plaques (une couche de cases chacune, par défaut), de la règle de contact et
 //! de la fonte.
