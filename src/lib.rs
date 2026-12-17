@@ -61,6 +61,10 @@
 //!   l'étape 30 (M4) : une couche à part, elle ne change rien au noyau de la colonie ;
 //! - [`nuage3d`] : la raideur selon la densité en volume : la densité d'une colonie dans sa cavité, le nuage de beaucoup
 //!   de colonies et ses comptes ; la droite est celle de [`nuage`] — l'étape 30 (M4) : une couche à part aussi ;
+//! - [`recherche`] : la recherche de variantes de la pièce écrasée (la spore, la nourriture, le moule) : une variante
+//!   écrite en scénario, tirée au hasard, mesurée (premier contact, mi-remplissage, raideur, raideur pour son poids),
+//!   et des variantes classées par la médiane d'un critère — l'étape 32 (marche 5) : une couche à part, elle ne change
+//!   rien au noyau de la colonie ;
 //! - [`tropisme`] : le chimiotropisme (un virage de la pointe vers le côté où il y a plus de nutriments) et le
 //!   thigmotropisme (ce qu'une pointe fait à son contact avec un obstacle) ;
 //! - [`vitrine_colonie3d`] : la colonie en volume pilotée par des nombres seulement (choix de la scène parmi dix,
@@ -93,6 +97,7 @@ pub mod piece;
 pub mod poutres;
 pub mod poutres3d;
 pub mod raideur;
+pub mod recherche;
 pub mod releves;
 pub mod reseau;
 pub mod scenario;
