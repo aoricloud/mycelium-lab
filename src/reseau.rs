@@ -1,6 +1,7 @@
 //! Réseau : le réseau de poutres d'une colonie, et l'essai de poussée qui en donne la raideur (étape 15, M3).
 //!
-//! **Une raideur de colonie n'est publiée nulle part** : ce module calcule la raideur du réseau de poutres que le banc a
+//! **Aucune raideur de colonie n'est publiée à cette échelle** (une colonie seule ; voir `MODELE.md`) : ce module
+//! calcule la raideur du réseau de poutres que le banc a
 //! simulé, avec des raideurs d'hyphe données par l'appelant, pas celle d'un matériau. **Le nombre dépend du choix des mors**
 //! (ici une colonne de cases par bord) : une bande plus large le change de 1 à 15 fois (voir `MODELE.md`).
 //!
