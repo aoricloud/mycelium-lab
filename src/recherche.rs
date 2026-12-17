@@ -58,14 +58,9 @@
 //! `+ - * /`, `sqrt` (par [`crate::colonie3d::Segment3d::longueur`]), `abs`, `floor`, `min`, `max`, `as`, des boucles
 //! dans un ordre fixe, des `Vec` et des tris d'ordre total : le même résultat, bit à bit, sur toutes les machines.
 
-// Le contrat seulement : chaque corps est `todo!()`, ses paramètres ne servent pas encore.
-#![allow(unused_variables)]
-
 use crate::alea::Alea;
 use crate::colonie3d::{Colonie3d, ErreurColonie3d, ScenarioColonie3d};
 use crate::moule3d::ErreurMoule3d;
-// Le contrat seulement : ces noms servent aux liens de la doc ; le code les emploie.
-#[allow(unused_imports)]
 use crate::{
     colonie3d::lire_scenario_colonie3d,
     ecrasement::{HYPHE, Plaque, Plaques, ecraser},
@@ -176,17 +171,60 @@ impl Moule {
     /// invalide (les bornes du trou d'un tube, `x0 + e ≤ x ≤ x1 − e`, se comparent en `u64` : `x0 + e ≤ x` et
     /// `x + e ≤ x1`).
     pub fn libre(&self, x: u32, y: u32, z: u32) -> bool {
-        todo!()
+        if x >= COTE || y >= COTE || z >= COTE {
+            return false;
+        }
+        match *self {
+            Moule::Plein => true,
+            Moule::Colonne { x0, y0, x1, y1 } => x0 <= x && x <= x1 && y0 <= y && y <= y1,
+            Moule::Coquille { x0, y0, x1, y1, epaisseur } => {
+                if !(x0 <= x && x <= x1 && y0 <= y && y <= y1) {
+                    return false;
+                }
+                x - x0 < epaisseur
+                    || x1 - x < epaisseur
+                    || y - y0 < epaisseur
+                    || y1 - y < epaisseur
+                    || z < epaisseur
+                    || (COTE - 1) - z < epaisseur
+            }
+            Moule::Tube { x0, y0, x1, y1, epaisseur } => {
+                if !(x0 <= x && x <= x1 && y0 <= y && y <= y1) {
+                    return false;
+                }
+                let e = u64::from(epaisseur);
+                let dans_le_trou = u64::from(x0) + e <= u64::from(x)
+                    && u64::from(x) + e <= u64::from(x1)
+                    && u64::from(y0) + e <= u64::from(y)
+                    && u64::from(y) + e <= u64::from(y1);
+                !dans_le_trou
+            }
+        }
     }
 
     /// Les cases de la cavité, dans l'ordre `z`, puis `y`, puis `x` croissants.
     pub fn cases(&self) -> Vec<(u32, u32, u32)> {
-        todo!()
+        let mut cases = Vec::new();
+        for z in 0..COTE {
+            for y in 0..COTE {
+                for x in 0..COTE {
+                    if self.libre(x, y, z) {
+                        cases.push((x, y, z));
+                    }
+                }
+            }
+        }
+        cases
     }
 
     /// Le nom de la forme : `plein`, `colonne`, `coquille` ou `tube`.
     pub fn nom(&self) -> &'static str {
-        todo!()
+        match self {
+            Moule::Plein => "plein",
+            Moule::Colonne { .. } => "colonne",
+            Moule::Coquille { .. } => "coquille",
+            Moule::Tube { .. } => "tube",
+        }
     }
 }
 
@@ -223,7 +261,7 @@ impl Variante {
     /// La variante 0 : la scène `colonie-piece` exactement (pas de moule, la spore en `(8, 8, 0)`, le substrat 1, ni
     /// goutte ni chimiotropisme).
     pub fn ordinaire() -> Variante {
-        todo!()
+        Variante { moule: Moule::Plein, spore: (8, 8, 0), substrat: 1.0, gouttes: Vec::new(), chimiotropisme: false }
     }
 
     /// Vérifie que la variante décrit une scène constructible : le moule dans le cube (une colonne d'au moins une case
@@ -238,7 +276,37 @@ impl Variante {
     /// la spore hors de la cavité), `substrat`, `goutte` (plus de [`GOUTTES_MAX`] gouttes, une quantité qui n'est pas
     /// finie et positive ou nulle, ou une case hors de la cavité), `chimiotropisme` (allumé sans goutte).
     pub fn verifier(&self) -> Result<(), ErreurVariante> {
-        todo!()
+        let moule_valide = match self.moule {
+            Moule::Plein => true,
+            Moule::Colonne { x0, y0, x1, y1 } => x0 <= x1 && y0 <= y1 && x1 < COTE && y1 < COTE,
+            Moule::Coquille { x0, y0, x1, y1, epaisseur } | Moule::Tube { x0, y0, x1, y1, epaisseur } => {
+                x0 <= x1
+                    && y0 <= y1
+                    && x1 < COTE
+                    && y1 < COTE
+                    && epaisseur >= 1
+                    && u64::from(x1 - x0) >= 2 * u64::from(epaisseur)
+                    && u64::from(y1 - y0) >= 2 * u64::from(epaisseur)
+            }
+        };
+        if !moule_valide {
+            return Err(ErreurVariante::Invalide("moule"));
+        }
+        if !self.moule.libre(self.spore.0, self.spore.1, self.spore.2) {
+            return Err(ErreurVariante::Invalide("spore"));
+        }
+        if !est_un_nombre_non_negatif(self.substrat) {
+            return Err(ErreurVariante::Invalide("substrat"));
+        }
+        if self.gouttes.len() > GOUTTES_MAX
+            || self.gouttes.iter().any(|g| !est_un_nombre_non_negatif(g.quantite) || !self.moule.libre(g.x, g.y, g.z))
+        {
+            return Err(ErreurVariante::Invalide("goutte"));
+        }
+        if self.chimiotropisme && self.gouttes.is_empty() {
+            return Err(ErreurVariante::Invalide("chimiotropisme"));
+        }
+        Ok(())
     }
 
     /// Vrai si la variante est dans les bornes du tirage ([`BORNES`]) : celles d'une variante que [`tirer`] peut
@@ -247,7 +315,33 @@ impl Variante {
     /// entier `k` de 2 à 20, une colonne a ses deux côtés (`x1 − x0 + 1` et `y1 − y0 + 1`) de 3 à 16, une coquille ou
     /// un tube a son épaisseur de 2 à 5 (ses côtés suivent de [`Variante::verifier`]). Le plein n'a pas d'autre borne.
     pub fn dans_les_bornes(&self) -> bool {
-        todo!()
+        if self.verifier().is_err() || self.chimiotropisme {
+            return false;
+        }
+        if !parmi_les_bits(self.substrat, BORNES.substrat_centiemes.0, BORNES.substrat_centiemes.1, |k| {
+            k as f64 / 100.0
+        }) {
+            return false;
+        }
+        for goutte in &self.gouttes {
+            if !parmi_les_bits(goutte.quantite, BORNES.goutte_pas.0, BORNES.goutte_pas.1, |k| {
+                BORNES.pas_de_goutte * k as f64
+            }) {
+                return false;
+            }
+        }
+        match self.moule {
+            Moule::Plein => true,
+            Moule::Colonne { x0, y0, x1, y1 } => {
+                let largeur = x1 - x0 + 1;
+                let hauteur = y1 - y0 + 1;
+                (BORNES.cote_colonne.0..=BORNES.cote_colonne.1).contains(&largeur)
+                    && (BORNES.cote_colonne.0..=BORNES.cote_colonne.1).contains(&hauteur)
+            }
+            Moule::Coquille { epaisseur, .. } | Moule::Tube { epaisseur, .. } => {
+                (BORNES.epaisseur.0..=BORNES.epaisseur.1).contains(&epaisseur)
+            }
+        }
     }
 }
 
@@ -280,13 +374,47 @@ pub enum ErreurVariante {
 /// lit après [`developper_3d`] (voir [`scenario`]). Ne panique pour aucune variante, même invalide : les quatre nombres
 /// de la ligne `obstacle` d'un tube (`x0 + e`, `y0 + e`, `x1 − e`, `y1 − e`) se calculent en `i64`.
 pub fn texte(v: &Variante) -> String {
-    todo!()
+    let mut rendu = String::new();
+    rendu.push_str(LIGNES_FIXES[0]);
+    rendu.push('\n');
+    rendu.push_str(&format!("substrat {} {}\n", v.substrat, DIFFUSION));
+    match v.moule {
+        Moule::Plein => {}
+        Moule::Colonne { x0, y0, x1, y1 } => {
+            rendu.push_str(&format!("moule pave {x0} {y0} 0 {x1} {y1} 15\n"));
+        }
+        Moule::Coquille { x0, y0, x1, y1, epaisseur } => {
+            rendu.push_str(&format!("moule coquille {x0} {y0} 0 {x1} {y1} 15 {epaisseur}\n"));
+        }
+        Moule::Tube { x0, y0, x1, y1, epaisseur } => {
+            rendu.push_str(&format!("moule pave {x0} {y0} 0 {x1} {y1} 15\n"));
+            let (x0, y0, x1, y1, e) =
+                (i64::from(x0), i64::from(y0), i64::from(x1), i64::from(y1), i64::from(epaisseur));
+            rendu.push_str(&format!("obstacle {} {} 0 {} {} 15\n", x0 + e, y0 + e, x1 - e, y1 - e));
+        }
+    }
+    for goutte in &v.gouttes {
+        rendu.push_str(&format!("nourriture {} {} {} {}\n", goutte.x, goutte.y, goutte.z, goutte.quantite));
+    }
+    rendu.push_str(&format!("spore {} {} {}\n", v.spore.0, v.spore.1, v.spore.2));
+    rendu.push_str(LIGNES_FIXES[1]);
+    rendu.push('\n');
+    rendu.push_str(LIGNES_FIXES[2]);
+    rendu.push('\n');
+    if v.chimiotropisme {
+        rendu.push_str(&format!("chimiotropisme {}\n", FORCE_DE_LA_MAISON));
+    }
+    for fixe in &LIGNES_FIXES[3..] {
+        rendu.push_str(fixe);
+        rendu.push('\n');
+    }
+    rendu
 }
 
 /// Les lignes de [`texte`] qui changent d'une variante à l'autre (celles qui ne sont pas dans [`LIGNES_FIXES`]), dans
 /// le même ordre, jointes par ` ; `, sans fin de ligne. La variante 0 : `substrat 1 0.15 ; spore 8 8 0`.
 pub fn ligne(v: &Variante) -> String {
-    todo!()
+    texte(v).lines().filter(|ligne| !LIGNES_FIXES.contains(ligne)).collect::<Vec<&str>>().join(" ; ")
 }
 
 /// Relit une variante : le texte de [`texte`], celui de [`ligne`], ou le fichier `scenarios/colonie-piece.txt`.
@@ -321,7 +449,124 @@ pub fn ligne(v: &Variante) -> String {
 /// ligne `obstacle` qui n'est pas le trou d'un tube (sans ligne `moule pave`, avec une coquille, ou des écarts qui ne
 /// sont pas une même épaisseur `e ≥ 1`), puis les erreurs de [`Variante::verifier`].
 pub fn lire(source: &str) -> Result<Variante, ErreurVariante> {
-    todo!()
+    let mut substrat: Option<f64> = None;
+    let mut spore: Option<(u32, u32, u32)> = None;
+    let mut moule: Option<MouleLu> = None;
+    let mut obstacle: Option<(u32, u32, u32, u32)> = None;
+    let mut gouttes: Vec<Goutte> = Vec::new();
+    let mut chimiotropisme = false;
+    let mut numero = 0usize;
+    for ligne_brute in source.lines() {
+        let morceaux: Vec<&str> = if ligne_brute.trim_start().starts_with('#') {
+            vec![ligne_brute]
+        } else {
+            ligne_brute.split(';').collect()
+        };
+        for brut in morceaux {
+            numero += 1;
+            let morceau = brut.trim();
+            if morceau.is_empty() || morceau.starts_with('#') {
+                continue;
+            }
+            let mots: Vec<&str> = morceau.split_whitespace().collect();
+            if est_fixe(&mots) {
+                continue;
+            }
+            match mots.as_slice() {
+                ["substrat", s, d] => {
+                    let s: f64 = s.parse().ok().ok_or(ErreurVariante::Morceau(numero))?;
+                    if !est_un_nombre_non_negatif(s) {
+                        return Err(ErreurVariante::Morceau(numero));
+                    }
+                    let d: f64 = d.parse().ok().ok_or(ErreurVariante::Morceau(numero))?;
+                    if d != DIFFUSION {
+                        return Err(ErreurVariante::Morceau(numero));
+                    }
+                    if substrat.is_some() {
+                        return Err(ErreurVariante::EnDouble("substrat"));
+                    }
+                    substrat = Some(s);
+                }
+                ["spore", x, y, z] => {
+                    let x = entier_u32(x).ok_or(ErreurVariante::Morceau(numero))?;
+                    let y = entier_u32(y).ok_or(ErreurVariante::Morceau(numero))?;
+                    let z = entier_u32(z).ok_or(ErreurVariante::Morceau(numero))?;
+                    if spore.is_some() {
+                        return Err(ErreurVariante::EnDouble("spore"));
+                    }
+                    spore = Some((x, y, z));
+                }
+                ["moule", reste @ ..] => {
+                    let lu = lire_moule(reste).ok_or(ErreurVariante::Morceau(numero))?;
+                    if moule.is_some() {
+                        return Err(ErreurVariante::EnDouble("moule"));
+                    }
+                    moule = Some(lu);
+                }
+                ["obstacle", a, b, z0, c, d, z1] => {
+                    let a = entier_u32(a).ok_or(ErreurVariante::Morceau(numero))?;
+                    let b = entier_u32(b).ok_or(ErreurVariante::Morceau(numero))?;
+                    let z0 = entier_u32(z0).ok_or(ErreurVariante::Morceau(numero))?;
+                    let c = entier_u32(c).ok_or(ErreurVariante::Morceau(numero))?;
+                    let d = entier_u32(d).ok_or(ErreurVariante::Morceau(numero))?;
+                    let z1 = entier_u32(z1).ok_or(ErreurVariante::Morceau(numero))?;
+                    if z0 != 0 || z1 != 15 {
+                        return Err(ErreurVariante::Morceau(numero));
+                    }
+                    if obstacle.is_some() {
+                        return Err(ErreurVariante::EnDouble("obstacle"));
+                    }
+                    obstacle = Some((a, b, c, d));
+                }
+                ["nourriture", x, y, z, q] => {
+                    let x = entier_u32(x).ok_or(ErreurVariante::Morceau(numero))?;
+                    let y = entier_u32(y).ok_or(ErreurVariante::Morceau(numero))?;
+                    let z = entier_u32(z).ok_or(ErreurVariante::Morceau(numero))?;
+                    let quantite: f64 = q.parse().ok().ok_or(ErreurVariante::Morceau(numero))?;
+                    if !est_un_nombre_non_negatif(quantite) {
+                        return Err(ErreurVariante::Morceau(numero));
+                    }
+                    gouttes.push(Goutte { x, y, z, quantite });
+                }
+                ["chimiotropisme", f] => {
+                    let f: f64 = f.parse().ok().ok_or(ErreurVariante::Morceau(numero))?;
+                    if f != FORCE_DE_LA_MAISON {
+                        return Err(ErreurVariante::Morceau(numero));
+                    }
+                    if chimiotropisme {
+                        return Err(ErreurVariante::EnDouble("chimiotropisme"));
+                    }
+                    chimiotropisme = true;
+                }
+                _ => return Err(ErreurVariante::Morceau(numero)),
+            }
+        }
+    }
+    let substrat = substrat.ok_or(ErreurVariante::Manquante("substrat"))?;
+    let spore = spore.ok_or(ErreurVariante::Manquante("spore"))?;
+    let moule = match (moule, obstacle) {
+        (None, None) => Moule::Plein,
+        (Some(MouleLu::Pave { x0, y0, x1, y1 }), None) => Moule::Colonne { x0, y0, x1, y1 },
+        (Some(MouleLu::Coquille { x0, y0, x1, y1, epaisseur }), None) => Moule::Coquille { x0, y0, x1, y1, epaisseur },
+        (Some(MouleLu::Pave { x0, y0, x1, y1 }), Some((a, b, c, d))) => {
+            let e = i64::from(a) - i64::from(x0);
+            if e < 1
+                || i64::from(b) - i64::from(y0) != e
+                || i64::from(x1) - i64::from(c) != e
+                || i64::from(y1) - i64::from(d) != e
+            {
+                return Err(ErreurVariante::Invalide("moule"));
+            }
+            let epaisseur = u32::try_from(e).map_err(|_| ErreurVariante::Invalide("moule"))?;
+            Moule::Tube { x0, y0, x1, y1, epaisseur }
+        }
+        (None, Some(_)) | (Some(MouleLu::Coquille { .. }), Some(_)) => {
+            return Err(ErreurVariante::Invalide("moule"));
+        }
+    };
+    let variante = Variante { moule, spore, substrat, gouttes, chimiotropisme };
+    variante.verifier()?;
+    Ok(variante)
 }
 
 /// Le scénario de la variante : [`texte`], développé par [`developper_3d`], lu par [`lire_scenario_colonie3d`].
@@ -330,7 +575,9 @@ pub fn lire(source: &str) -> Result<Variante, ErreurVariante> {
 ///
 /// Celles de [`Variante::verifier`], puis [`ErreurVariante::Moule`] et [`ErreurVariante::Colonie`].
 pub fn scenario(v: &Variante) -> Result<ScenarioColonie3d, ErreurVariante> {
-    todo!()
+    v.verifier()?;
+    let developpe = developper_3d(&texte(v)).map_err(ErreurVariante::Moule)?;
+    lire_scenario_colonie3d(&developpe).map_err(ErreurVariante::Colonie)
 }
 
 /// La colonie de la variante pour cette graine, au temps 0 : [`Colonie3d::nouvelle`] du [`scenario`].
@@ -339,7 +586,8 @@ pub fn scenario(v: &Variante) -> Result<ScenarioColonie3d, ErreurVariante> {
 ///
 /// Celles de [`scenario`], puis [`ErreurVariante::Colonie`].
 pub fn colonie(v: &Variante, graine: u64) -> Result<Colonie3d, ErreurVariante> {
-    todo!()
+    let scenario = scenario(v)?;
+    Colonie3d::nouvelle(&scenario, graine).map_err(ErreurVariante::Colonie)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -363,7 +611,48 @@ pub fn colonie(v: &Variante, graine: u64) -> Result<Colonie3d, ErreurVariante> {
 /// [`Alea::suivant`] `1 + f + 3 + 2 g` fois, où `f` vaut 0 (plein), 4 (colonne) ou 5 (coquille, tube) et `g` est le
 /// nombre de gouttes.
 pub fn tirer(alea: &mut Alea) -> Variante {
-    todo!()
+    let cote = u64::from(COTE);
+    let forme = tirage(alea, 0, 3);
+    let moule = match forme {
+        0 => Moule::Plein,
+        1 => {
+            let w = tirage(alea, u64::from(BORNES.cote_colonne.0), u64::from(BORNES.cote_colonne.1));
+            let h = tirage(alea, u64::from(BORNES.cote_colonne.0), u64::from(BORNES.cote_colonne.1));
+            let x0 = tirage(alea, 0, cote - w) as u32;
+            let y0 = tirage(alea, 0, cote - h) as u32;
+            Moule::Colonne { x0, y0, x1: x0 + w as u32 - 1, y1: y0 + h as u32 - 1 }
+        }
+        _ => {
+            let e = tirage(alea, u64::from(BORNES.epaisseur.0), u64::from(BORNES.epaisseur.1));
+            let w = tirage(alea, 2 * e + 1, cote);
+            let h = tirage(alea, 2 * e + 1, cote);
+            let x0 = tirage(alea, 0, cote - w) as u32;
+            let y0 = tirage(alea, 0, cote - h) as u32;
+            let x1 = x0 + w as u32 - 1;
+            let y1 = y0 + h as u32 - 1;
+            let epaisseur = e as u32;
+            if forme == 2 {
+                Moule::Coquille { x0, y0, x1, y1, epaisseur }
+            } else {
+                Moule::Tube { x0, y0, x1, y1, epaisseur }
+            }
+        }
+    };
+    let cases = moule.cases();
+    let k = tirage(alea, 0, cases.len() as u64 - 1);
+    let spore = cases[k as usize];
+    let centiemes = tirage(alea, u64::from(BORNES.substrat_centiemes.0), u64::from(BORNES.substrat_centiemes.1));
+    let substrat = centiemes as f64 / 100.0;
+    let nombre = tirage(alea, 0, GOUTTES_MAX as u64);
+    let mut gouttes = Vec::new();
+    for _ in 0..nombre {
+        let k = tirage(alea, 0, cases.len() as u64 - 1);
+        let (x, y, z) = cases[k as usize];
+        let pas = tirage(alea, u64::from(BORNES.goutte_pas.0), u64::from(BORNES.goutte_pas.1));
+        let quantite = BORNES.pas_de_goutte * pas as f64;
+        gouttes.push(Goutte { x, y, z, quantite });
+    }
+    Variante { moule, spore, substrat, gouttes, chimiotropisme: false }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -413,7 +702,67 @@ pub struct Mesure {
 ///
 /// Celles de [`colonie`] : une variante qui ne décrit pas une scène constructible.
 pub fn mesurer(v: &Variante, graine: u64) -> Result<Mesure, ErreurVariante> {
-    todo!()
+    let mut colonie = colonie(v, graine)?;
+    let duree = colonie.duree();
+    let plaques = Plaques { profondeur: colonie.scenario().profondeur, epaisseur: EPAISSEUR };
+    let mut premier_contact = None;
+    let mut mi_remplissage = None;
+    let mut bas = false;
+    let mut haut = false;
+    let mut lus = 0usize;
+    for t in 0..=duree {
+        if premier_contact.is_none() {
+            for segment in &colonie.segments()[lus..] {
+                for z in [segment.z0, segment.z1] {
+                    match plaques.plaque(z) {
+                        Plaque::Bas => bas = true,
+                        Plaque::Haut => haut = true,
+                        Plaque::Aucune => {}
+                    }
+                }
+            }
+            lus = colonie.segments().len();
+            if bas && haut {
+                premier_contact = Some(t);
+            }
+        }
+        if mi_remplissage.is_none() && part_remplie(&colonie) >= 0.5 {
+            mi_remplissage = Some(t);
+        }
+        if t < duree {
+            colonie.avancer();
+        }
+    }
+    let part = part_remplie(&colonie);
+    let segments = colonie.segments().len();
+    let mut longueur = 0.0;
+    for segment in colonie.segments() {
+        longueur += segment.longueur();
+    }
+    let densite = Cavite3d::de(&colonie).densite(colonie.segments());
+    let resultat = ecraser(&colonie, HYPHE, EPAISSEUR, DELTA);
+    let issue = code_d_issue(&resultat);
+    let (raideur, noeuds, raideur_par_longueur) = match resultat {
+        Ok(essai) => {
+            let k = essai.poussee.raideur;
+            let rapport = if k == 0.0 { 0.0 } else { k / longueur };
+            (Some(k), essai.graphe.noeuds.len(), Some(rapport))
+        }
+        Err(_) => (None, 0, None),
+    };
+    Ok(Mesure {
+        graine,
+        premier_contact,
+        mi_remplissage,
+        part_remplie: part,
+        segments,
+        longueur,
+        densite,
+        issue,
+        raideur,
+        noeuds,
+        raideur_par_longueur,
+    })
 }
 
 /// La ligne d'une mesure de la variante `variante`, sans fin de ligne, treize mots séparés par une espace, chaque nombre
@@ -423,14 +772,59 @@ pub fn mesurer(v: &Variante, graine: u64) -> Result<Mesure, ErreurVariante> {
 /// `mesure <variante> <graine> <issue> <premier contact> <mi-remplissage> <part remplie> <segments> <L> <densité> <K>
 /// <nœuds> <K/L>`
 pub fn ligne_de_mesure(variante: usize, m: &Mesure) -> String {
-    todo!()
+    format!(
+        "mesure {} {} {} {} {} {} {} {} {} {} {} {}",
+        variante,
+        m.graine,
+        m.issue,
+        texte_de_l_option(m.premier_contact),
+        texte_de_l_option(m.mi_remplissage),
+        m.part_remplie,
+        m.segments,
+        m.longueur,
+        texte_de_l_option(m.densite),
+        texte_de_l_option(m.raideur),
+        m.noeuds,
+        texte_de_l_option(m.raideur_par_longueur),
+    )
 }
 
 /// Relit une ligne de [`ligne_de_mesure`] : `(variante, mesure)`, au bit près ; `None` si elle est mal écrite. Les mots
 /// sont ceux de [`str::split_whitespace`] : il en faut treize, le premier `mesure`, chacun des autres lu par
 /// `str::parse` de son type (`-` pour une valeur absente, là où elle peut manquer), sans autre vérification.
 pub fn lire_mesure(source: &str) -> Option<(usize, Mesure)> {
-    todo!()
+    let mots: Vec<&str> = source.split_whitespace().collect();
+    if mots.len() != 13 || mots[0] != "mesure" {
+        return None;
+    }
+    let variante: usize = mots[1].parse().ok()?;
+    let graine: u64 = mots[2].parse().ok()?;
+    let issue: u32 = mots[3].parse().ok()?;
+    let premier_contact = lire_option::<u32>(mots[4])?;
+    let mi_remplissage = lire_option::<u32>(mots[5])?;
+    let part_remplie: f64 = mots[6].parse().ok()?;
+    let segments: usize = mots[7].parse().ok()?;
+    let longueur: f64 = mots[8].parse().ok()?;
+    let densite = lire_option::<f64>(mots[9])?;
+    let raideur = lire_option::<f64>(mots[10])?;
+    let noeuds: usize = mots[11].parse().ok()?;
+    let raideur_par_longueur = lire_option::<f64>(mots[12])?;
+    Some((
+        variante,
+        Mesure {
+            graine,
+            premier_contact,
+            mi_remplissage,
+            part_remplie,
+            segments,
+            longueur,
+            densite,
+            issue,
+            raideur,
+            noeuds,
+            raideur_par_longueur,
+        },
+    ))
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -450,7 +844,10 @@ impl Sens {
     /// Vrai si `a` bat `b` strictement : `a > b` (plus grand meilleur) ou `a < b` (plus petit meilleur). Deux
     /// `f64::INFINITY` sont égaux.
     pub fn bat(self, a: f64, b: f64) -> bool {
-        todo!()
+        match self {
+            Sens::PlusGrand => a > b,
+            Sens::PlusPetit => a < b,
+        }
     }
 }
 
@@ -471,13 +868,20 @@ impl Critere {
 
     /// Le nom du critère : `raideur`, `raideur-par-poids` ou `remplissage`.
     pub fn nom(self) -> &'static str {
-        todo!()
+        match self {
+            Critere::Raideur => "raideur",
+            Critere::RaideurParPoids => "raideur-par-poids",
+            Critere::Remplissage => "remplissage",
+        }
     }
 
     /// Le sens du critère : plus grand meilleur pour la raideur et la raideur pour son poids, plus petit meilleur pour le
     /// remplissage.
     pub fn sens(self) -> Sens {
-        todo!()
+        match self {
+            Critere::Raideur | Critere::RaideurParPoids => Sens::PlusGrand,
+            Critere::Remplissage => Sens::PlusPetit,
+        }
     }
 
     /// La valeur d'une mesure : `K` ; `K / L` ; le pas de mi-remplissage en `f64`, `f64::INFINITY` s'il n'est pas
@@ -486,7 +890,14 @@ impl Critere {
     /// champs comptent, jamais l'issue : `m.raideur`, `m.raideur_par_longueur` (`0.0` s'il manque) et
     /// `m.mi_remplissage`.
     pub fn valeur(self, m: &Mesure) -> f64 {
-        todo!()
+        match self {
+            Critere::Raideur => m.raideur.unwrap_or(0.0),
+            Critere::RaideurParPoids => m.raideur_par_longueur.unwrap_or(0.0),
+            Critere::Remplissage => match m.mi_remplissage {
+                Some(pas) => f64::from(pas),
+                None => f64::INFINITY,
+            },
+        }
     }
 }
 
@@ -494,7 +905,13 @@ impl Critere {
 /// dernier), celle du milieu pour un nombre impair, `(a + b) / 2.0` pour les deux du milieu `a ≤ b` d'un nombre pair
 /// (écrit ainsi, pas `a + (b − a) / 2.0`) ; `None` sans valeur.
 pub fn mediane(valeurs: &[f64]) -> Option<f64> {
-    todo!()
+    if valeurs.is_empty() {
+        return None;
+    }
+    let mut triees = valeurs.to_vec();
+    triees.sort_by(f64::total_cmp);
+    let n = triees.len();
+    if n % 2 == 1 { Some(triees[n / 2]) } else { Some((triees[n / 2 - 1] + triees[n / 2]) / 2.0) }
 }
 
 /// Les quartiles `[q1, médiane, q3]`, par les **charnières de Tukey** : les `n` valeurs triées par ordre croissant,
@@ -502,12 +919,23 @@ pub fn mediane(valeurs: &[f64]) -> Option<f64> {
 /// médiane est dans les deux moitiés). Pour 6 valeurs `x0 ≤ … ≤ x5` : `[x1, (x2 + x3) / 2, x4]` ; pour 40 :
 /// `[(x9 + x10) / 2, (x19 + x20) / 2, (x29 + x30) / 2]` ; pour 1 : la valeur trois fois. `None` sans valeur.
 pub fn quartiles(valeurs: &[f64]) -> Option<[f64; 3]> {
-    todo!()
+    if valeurs.is_empty() {
+        return None;
+    }
+    let mut triees = valeurs.to_vec();
+    triees.sort_by(f64::total_cmp);
+    let n = triees.len();
+    let moitie = n.div_ceil(2);
+    let q1 = mediane(&triees[..moitie])?;
+    let median = mediane(&triees)?;
+    let q3 = mediane(&triees[n - moitie..])?;
+    Some([q1, median, q3])
 }
 
 /// L'écart interquartile `q3 − q1` ; `0.0` si `q3 == q1` (deux `f64::INFINITY` compris) ; `None` sans valeur.
 pub fn ecart_interquartile(valeurs: &[f64]) -> Option<f64> {
-    todo!()
+    let [q1, _, q3] = quartiles(valeurs)?;
+    if q3 == q1 { Some(0.0) } else { Some(q3 - q1) }
 }
 
 /// Le bilan d'une variante sur ses graines, pour un critère.
@@ -537,19 +965,142 @@ pub struct Bilan {
 /// ([`Critere::valeur`]), leurs quartiles, leur plus petite et leur plus grande ; `None` sans mesure. Le bilan ne
 /// regarde pas les graines : `graines` est le nombre de mesures.
 pub fn bilan(variante: usize, mesures: &[Mesure], critere: Critere) -> Option<Bilan> {
-    todo!()
+    if mesures.is_empty() {
+        return None;
+    }
+    let valeurs: Vec<f64> = mesures.iter().map(|m| critere.valeur(m)).collect();
+    let [q1, mediane, q3] = quartiles(&valeurs)?;
+    let mut triees = valeurs.clone();
+    triees.sort_by(f64::total_cmp);
+    let min = triees[0];
+    let max = triees[triees.len() - 1];
+    let relient = mesures.iter().filter(|m| m.issue == ISSUE_TRAVERSE).count();
+    let refus = mesures.iter().filter(|m| m.issue >= 3).count();
+    Some(Bilan { variante, graines: mesures.len(), mediane, q1, q3, min, max, relient, refus })
 }
 
 /// Les rangs (dans `bilans`) des bilans, du meilleur au moins bon selon le sens du critère : par médiane, à égalité
 /// (deux `f64::INFINITY` compris) le plus petit numéro de variante, puis le plus petit rang. Les médianes se comparent
 /// par [`f64::total_cmp`].
 pub fn classer(bilans: &[Bilan], critere: Critere) -> Vec<usize> {
-    todo!()
+    let mut rangs: Vec<usize> = (0..bilans.len()).collect();
+    rangs.sort_by(|&i, &j| {
+        let a = &bilans[i];
+        let b = &bilans[j];
+        let par_mediane = match critere.sens() {
+            Sens::PlusGrand => b.mediane.total_cmp(&a.mediane),
+            Sens::PlusPetit => a.mediane.total_cmp(&b.mediane),
+        };
+        par_mediane.then_with(|| a.variante.cmp(&b.variante)).then_with(|| i.cmp(&j))
+    });
+    rangs
 }
 
 /// La part des paires `(x de a, y de b)` où `x` bat `y` ([`Sens::bat`]), une égalité comptant pour moitié : la
 /// statistique U de Mann-Whitney divisée par `n_a · n_b`. Le compte se fait en entiers (deux demi-points par victoire,
 /// un par égalité), puis `demis as f64 / (2 · n_a · n_b) as f64`. `f64::NAN` si `a` ou `b` est vide.
 pub fn superiorite(a: &[f64], b: &[f64], sens: Sens) -> f64 {
-    todo!()
+    if a.is_empty() || b.is_empty() {
+        return f64::NAN;
+    }
+    let mut demis: u64 = 0;
+    for &x in a {
+        for &y in b {
+            if sens.bat(x, y) {
+                demis += 2;
+            } else if !sens.bat(y, x) {
+                demis += 1;
+            }
+        }
+    }
+    demis as f64 / (2 * a.len() * b.len()) as f64
+}
+
+/// Vrai si `valeur` est un nombre fini et positif ou nul.
+fn est_un_nombre_non_negatif(valeur: f64) -> bool {
+    valeur.is_finite() && valeur >= 0.0
+}
+
+/// Vrai si `valeur` a les mêmes bits que `calcul(k)` pour un entier `k` de `de` à `a` compris.
+fn parmi_les_bits(valeur: f64, de: u32, a: u32, calcul: impl Fn(u32) -> f64) -> bool {
+    (de..=a).any(|k| valeur.to_bits() == calcul(k).to_bits())
+}
+
+/// Lit un entier décimal non signé : des chiffres seulement, qui tient dans un `u32`.
+fn entier_u32(mot: &str) -> Option<u32> {
+    if mot.is_empty() || !mot.bytes().all(|octet| octet.is_ascii_digit()) {
+        return None;
+    }
+    mot.parse().ok()
+}
+
+/// Vrai si les mots sont ceux d'une ligne de [`LIGNES_FIXES`].
+fn est_fixe(mots: &[&str]) -> bool {
+    LIGNES_FIXES.iter().any(|fixe| fixe.split_whitespace().eq(mots.iter().copied()))
+}
+
+/// Le moule tel qu'écrit dans un morceau, avant de savoir si un obstacle en fait un tube.
+enum MouleLu {
+    /// Une ligne `moule pave`.
+    Pave { x0: u32, y0: u32, x1: u32, y1: u32 },
+    /// Une ligne `moule coquille`.
+    Coquille { x0: u32, y0: u32, x1: u32, y1: u32, epaisseur: u32 },
+}
+
+/// Le moule d'un morceau `moule …` après le mot `moule`, ou `None` si la forme est inconnue, le nombre de mots faux ou
+/// un entier illisible.
+fn lire_moule(mots: &[&str]) -> Option<MouleLu> {
+    match mots {
+        ["pave", x0, y0, z0, x1, y1, z1] => {
+            let x0 = entier_u32(x0)?;
+            let y0 = entier_u32(y0)?;
+            let z0 = entier_u32(z0)?;
+            let x1 = entier_u32(x1)?;
+            let y1 = entier_u32(y1)?;
+            let z1 = entier_u32(z1)?;
+            if z0 != 0 || z1 != 15 {
+                return None;
+            }
+            Some(MouleLu::Pave { x0, y0, x1, y1 })
+        }
+        ["coquille", x0, y0, z0, x1, y1, z1, epaisseur] => {
+            let x0 = entier_u32(x0)?;
+            let y0 = entier_u32(y0)?;
+            let z0 = entier_u32(z0)?;
+            let x1 = entier_u32(x1)?;
+            let y1 = entier_u32(y1)?;
+            let z1 = entier_u32(z1)?;
+            let epaisseur = entier_u32(epaisseur)?;
+            if z0 != 0 || z1 != 15 {
+                return None;
+            }
+            Some(MouleLu::Coquille { x0, y0, x1, y1, epaisseur })
+        }
+        _ => None,
+    }
+}
+
+/// Tire un entier de `a` à `b` compris : `a + alea.suivant() % (b − a + 1)`, en `u64`.
+fn tirage(alea: &mut Alea, a: u64, b: u64) -> u64 {
+    a + alea.suivant() % (b - a + 1)
+}
+
+/// Le texte d'une valeur facultative, par `{}`, ou `-` quand elle manque.
+fn texte_de_l_option<T: std::fmt::Display>(valeur: Option<T>) -> String {
+    match valeur {
+        Some(x) => x.to_string(),
+        None => "-".to_string(),
+    }
+}
+
+/// Lit une valeur facultative : `-` pour absente, sinon par `str::parse` de son type.
+fn lire_option<T: std::str::FromStr>(mot: &str) -> Option<Option<T>> {
+    if mot == "-" {
+        Some(None)
+    } else {
+        match mot.parse::<T>() {
+            Ok(valeur) => Some(Some(valeur)),
+            Err(_) => None,
+        }
+    }
 }
