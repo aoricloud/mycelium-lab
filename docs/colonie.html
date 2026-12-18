@@ -341,21 +341,46 @@
     line-height: 1.5;
     color: var(--encre-douce);
   }
+
+  #ecraser-deux { width: 100%; margin-bottom: 0.2rem; }
+
+  .comparaison, .tableau {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .comparaison { margin-top: 0.6rem; }
+
+  .comparaison th, .comparaison td, .tableau th, .tableau td {
+    padding: 0.4rem 0.45rem;
+    border-bottom: 1px solid var(--trait);
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .comparaison th, .tableau th { font-weight: 500; color: var(--encre-douce); }
+  .comparaison td, .tableau td { color: var(--mesure); }
+  .tableau tr.montree td { color: var(--accent); }
+  .tableau th:nth-child(3), .tableau td:nth-child(3) { min-width: 14rem; }
+  .defile { overflow-x: auto; margin-top: 0.6rem; }
+  .classement { margin-top: clamp(1rem, 2.5vw, 1.75rem); }
 </style>
 </head>
 <body>
 <main class="page">
   <a class="retour" href="index.html">← La colonie en 2D</a>
-  <p class="surtitre">Mycelium Lab · la 3D, de la deuxième à la quatrième marche</p>
+  <p class="surtitre">Mycelium Lab · la 3D, de la deuxième à la cinquième marche</p>
   <h1>La colonie dans le cube</h1>
   <p class="chapeau">Le vrai moteur de Mycelium, en volume : une colonie pousse dans un cube de 32 cases de côté
-    (16 pour le labyrinthe et la pièce).
+    (16 pour le labyrinthe et les pièces).
     Chaque filament est tracé tel que le moteur l'a laissé, calculé ici par le même code que les tests, au bit près.
     La nourriture y diffuse comme dans <a href="cube.html">le cube de nourriture</a>. Cinq scènes : la nourriture
     partout, une goutte, une goutte que les pointes sentent, un mur percé d'une fenêtre, et des filaments qui se
     soudent. Puis quatre moules, que la colonie remplit en partie : une boule, un anneau, une brique creuse et un
-    labyrinthe. Enfin une pièce, que l'on écrase entre deux plaques pour lire sa raideur. Faites tourner le cube à la
-    souris ou au doigt.</p>
+    labyrinthe. Puis une pièce, que l'on écrase entre deux plaques pour lire sa raideur. Enfin, à côté d'elle, une pièce
+    choisie dans une recherche pour sa raideur. Faites tourner le cube à la souris ou au doigt.</p>
 
   <div class="atelier">
     <figure class="cadre">
@@ -363,7 +388,8 @@
       <p class="etat" id="etat" role="status">Chargement du moteur…</p>
       <div class="legende">
         <span id="legende-temps"><i class="rampe"></i>du premier pas au dernier pas de la scène</span>
-        <span id="legende-goutte" hidden><i class="pastille"></i>la case de la goutte</span>
+        <span id="legende-cote" hidden>à gauche, la pièce choisie ; à droite, la pièce ordinaire</span>
+        <span id="legende-goutte" hidden><i class="pastille"></i>la case d'une goutte</span>
         <span id="legende-mur" hidden><i class="pave"></i>le mur</span>
         <span id="legende-soudure" hidden><i class="soudure"></i>une soudure (anastomose)</span>
         <span id="legende-moule" hidden><i class="paroi"></i>la paroi du moule</span>
@@ -388,6 +414,7 @@
             <option value="7">Le moule : une brique creuse</option>
             <option value="8">Le moule : un labyrinthe</option>
             <option value="9">La pièce écrasée</option>
+            <option value="10">La pièce choisie et l'ordinaire</option>
           </select>
         </label>
         <p class="description" id="description"></p>
@@ -434,6 +461,39 @@
           le nuage. En N/m, une case vaut 7 µm, un choix aussi.</p>
       </section>
 
+      <section class="bloc" id="bloc-choisie" hidden>
+        <h2>La pièce choisie</h2>
+        <p class="description">Les deux pièces poussent avec la même graine, pas pour pas. Quand la pièce choisie
+          touche ses deux plaques, écrasez-les : la plaque du bas tient chaque pièce, celle du haut descend d'une case,
+          et le moteur calcule leurs deux raideurs, l'une après l'autre, dans un fil à part.</p>
+        <button class="principal" id="ecraser-deux" type="button" disabled>Écraser les deux</button>
+        <p class="etat" id="etat-choisie" role="status">La pièce choisie ne touche pas encore ses deux plaques.</p>
+        <table class="comparaison">
+          <thead>
+            <tr><th scope="col"></th><th scope="col" id="nom-choisie">La choisie</th>
+              <th scope="col">L'ordinaire</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">Raideur</th><td><output id="raideur-choisie">—</output></td>
+              <td><output id="raideur-ordinaire">—</output></td></tr>
+            <tr><th scope="row">soit</th><td><output id="si-choisie">—</output></td>
+              <td><output id="si-ordinaire">—</output></td></tr>
+            <tr><th scope="row">Nœuds tenus / poussés</th><td><output id="appuis-choisie">—</output></td>
+              <td><output id="appuis-ordinaire">—</output></td></tr>
+            <tr><th scope="row">Poutres</th><td><output id="poutres-choisie">—</output></td>
+              <td><output id="poutres-ordinaire">—</output></td></tr>
+            <tr><th scope="row">Ponts d'anastomose</th><td><output id="ponts-choisie">—</output></td>
+              <td><output id="ponts-ordinaire">—</output></td></tr>
+            <tr><th scope="row">Plus grand effort</th><td><output id="effort-choisie">—</output></td>
+              <td><output id="effort-ordinaire">—</output></td></tr>
+          </tbody>
+        </table>
+        <p class="note" id="verdict-ordinaire"></p>
+        <p class="note">Le bloc « Les mesures » suit la pièce choisie. La pièce ordinaire est celle de la scène
+          précédente : tout le cube, une spore au plancher, la nourriture de la pièce. En N/m, une case vaut 7 µm, un
+          choix du banc.</p>
+      </section>
+
       <section class="bloc">
         <h2>Les mesures</h2>
         <dl class="mesures">
@@ -454,6 +514,31 @@
       </section>
     </div>
   </div>
+
+  <section class="bloc classement" id="bloc-classement" hidden>
+    <h2>Le classement de la recherche, pour la raideur</h2>
+    <p class="note">La recherche de l'étape 32 a tiré au hasard 240 variantes de la pièce : le moule, la place de la
+      spore, la nourriture ; le champignon reste celui de la pièce. Elle les a fait pousser chacune avec les graines
+      1 à 6 et les a rangées par la médiane de leur raideur. Les cinq premières et la pièce ordinaire ont été rejouées
+      avec 40 graines neuves (101 à 140), qu'elles n'avaient jamais vues. Les nombres du tableau sont calculés ici,
+      par le moteur, à partir de leurs mesures : la médiane, le nombre de graines où la pièce relie ses deux plaques,
+      et, si l'on tire une colonie de chaque, combien de fois sur 10 elle est plus raide que la pièce ordinaire
+      (deux raideurs nulles comptent pour une demi-fois).</p>
+    <div class="defile">
+      <table class="tableau" id="classement" aria-label="Le classement de la recherche pour la raideur"></table>
+    </div>
+    <p class="note" id="choix-classement">Le classement se charge avec le moteur.</p>
+    <p class="note">Ici, « tenir » veut dire relier ses deux plaques, avec chacune des graines neuves de la recherche :
+      une colonie qui ne les relie pas a une raideur nulle, et compte zéro. Ce n'est pas une promesse pour toute
+      graine : avec la graine 150, que la recherche n'a pas essayée, la pièce montrée ne les relie pas.</p>
+    <p class="note">Les cinq premières sont de la même famille : des tubes, avec plus de nourriture que la pièce
+      ordinaire et deux gouttes. Sur les graines neuves, la première du classement ne l'emporte sur aucune des
+      quatre autres plus de 3 fois sur 4 : la recherche trouve une famille, pas une gagnante nette.</p>
+    <p class="note">Ces pièces sont les meilleures de 240 tirages du simulateur, pas d'un vrai matériau : ces
+      raideurs sont celles du réseau
+      simulé, avec les choix du banc (les raideurs d'hyphe, les ponts d'anastomose, des plaques d'une couche) ; le
+      banc ne prédit pas la résistance d'un vrai matériau.</p>
+  </section>
 </main>
 <script type="module" src="colonie.js"></script>
 </body>

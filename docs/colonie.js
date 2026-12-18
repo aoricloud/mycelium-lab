@@ -13,8 +13,8 @@
 // translucides, posés à chaque démarrage.
 //
 // Les axes : le moteur compte en cases, de 0 à la largeur (x), la hauteur (y) et la profondeur (z). Le cube est
-// centré sur l'origine, et la verticale de three.js est le z du moteur : X = x − L/2, Y = z − P/2, Z = H/2 − y.
-// C'est une rotation (d'un quart de tour autour de x), pas un miroir : la colonie n'est pas inversée.
+// centré sur l'origine de son groupe, et la verticale de three.js est le z du moteur : X = x − L/2, Y = z − P/2,
+// Z = H/2 − y. C'est une rotation (d'un quart de tour autour de x), pas un miroir : la colonie n'est pas inversée.
 //
 // La pièce écrasée (étape 31, la quatrième marche) : la scène 9 a deux plaques, au plancher et au plafond. Le bouton
 // « Écraser » fait l'essai dans un fil à part (`ecrasement.js`, un Worker qui reçoit le module déjà compilé) : la page
@@ -23,10 +23,18 @@
 // et renvoie les nombres du moteur ; la page dessine la pièce élaguée, ses poutres teintées selon leur effort, et
 // descend la plaque du haut de la descente de l'essai, chaque nœud de son déplacement calculé. Le nuage raideur contre
 // densité est lu dans le module (`mycelium_nuage_*`) : calculé d'avance par le même code, vérifié par les tests.
+//
+// La pièce choisie (étape 33, la cinquième marche) : la scène 10 est la pièce qu'une recherche a choisie pour sa
+// raideur (la variante 77 de l'étape 32), montrée à côté de la pièce ordinaire (la scène 9). Chaque colonie est un
+// « étage » : un groupe three.js avec tout ce qui la dessine. L'étage principal montre la scène du `<select>` ; le
+// second, la pièce ordinaire, dans une seconde instance du même module compilé (sa propre mémoire, sa propre
+// colonie), poussée avec la même graine, pas pour pas. « Écraser les deux » fait les deux essais l'un après l'autre,
+// chacun dans son fil. Le classement de la recherche est lu dans le module (`mycelium_recherche_*`) : ses bilans et
+// ses supériorités sont calculés par le code de la recherche, à partir d'un extrait de ses mesures.
 
 import * as THREE from "./bibliotheques/three/three.module.min.js";
 
-// Une description par scène, dans l'ordre des numéros du module (0 à 8).
+// Une description par scène, dans l'ordre des numéros du module (0 à 10).
 const DESCRIPTIONS = [
   "La spore au centre d'un cube où la nourriture est partout la même. Rien n'oriente les filaments : ils marchent " +
     "au hasard et se ramifient. Partie d'une seule pointe, la colonie s'ouvre en éventail du côté où celle-ci est " +
@@ -56,14 +64,24 @@ const DESCRIPTIONS = [
   "Une pièce : la colonie pousse dans un cube de 16 cases de côté depuis une spore posée au plancher, et ses " +
     "filaments se soudent. Une plaque couvre le plancher, une autre le plafond ; avec la graine 1, la colonie " +
     "touche le plafond au pas 66. Écrasez-la dès lors, ou à la fin : le bloc « La pièce écrasée » donne sa raideur.",
+  "Deux pièces côte à côte, poussées avec la même graine. À gauche, celle qui a été choisie dans une recherche " +
+    "pour sa raideur : un petit tube de 5 × 9 cases, ouvert sur les deux plaques, avec 1,74 fois la nourriture de " +
+    "la pièce ordinaire et deux gouttes ; avec la graine 1, elle touche ses deux plaques au pas 37. À droite, la " +
+    "pièce ordinaire, celle de la " +
+    "scène précédente. Écrasez-les : le bloc « La pièce choisie » compare leurs raideurs, et le classement de la " +
+    "recherche est plus bas dans la page.",
 ];
 
 // Les scènes dont les obstacles viennent d'un moule (une ligne `moule` du scénario) : leur moule se dessine par sa
 // surface, d'un seul tenant, au lieu d'un pavé par obstacle.
-const MOULES = [false, false, false, false, false, true, true, true, true, false];
+const MOULES = [false, false, false, false, false, true, true, true, true, false, true];
 
-// La scène de la pièce écrasée : la seule qui a des plaques et le bouton « Écraser ».
+// La scène de la pièce écrasée : la première qui a des plaques et le bouton « Écraser ».
 const SCENE_PIECE = 9;
+// La scène de la pièce choisie : elle a ses plaques, et la pièce ordinaire (la scène 9) à côté d'elle.
+const SCENE_CHOISIE = 10;
+// L'écart entre les deux cubes de la scène 10, en cases.
+const ECART = 8;
 // Le temps que met la plaque du haut à descendre, à l'écran, en secondes.
 const DESCENTE = 1.4;
 // Le délai de garde de l'essai, en secondes : un fil qui n'a pas répondu après ce délai est arrêté.
@@ -82,6 +100,7 @@ const REFERENCES = [
   "36e4488ae709728b7cec8b0abd2a774cea667481f1da82008e976334ac683b9a",
   "38a3112219c69761060f93f0de2c721efcbf472f36dc671040b16c094cb06883",
   "488512247d3a218a13e4b459b7176e7d04196ffeb09ae08d91c05cd0257a553b",
+  "a93a9070b01577c9233e7760a20c2847e1d481a7145b1743c56c18cd1460aa5d",
 ];
 const GRAINE_DE_REFERENCE = 1;
 const GRAINE_MAX = 4294967295;
@@ -140,6 +159,11 @@ function entier(valeur) {
   return valeur.toLocaleString("fr-FR");
 }
 
+// Une part (de 0 à 1) en « fois sur 10 », à une décimale : le centième le plus proche, divisé par 10.
+function surDix(part) {
+  return (Math.round(100 * part) / 10).toLocaleString("fr-FR");
+}
+
 const etat = document.getElementById("etat");
 const toile = document.getElementById("volume");
 const choixScene = document.getElementById("scene");
@@ -165,6 +189,7 @@ const verdict = document.getElementById("verdict");
 const legendeTemps = document.getElementById("legende-temps");
 const legendePlaques = document.getElementById("legende-plaques");
 const legendeEfforts = document.getElementById("legende-efforts");
+const legendeCote = document.getElementById("legende-cote");
 const blocPiece = document.getElementById("bloc-piece");
 const boutonEcraser = document.getElementById("ecraser");
 const etatPiece = document.getElementById("etat-piece");
@@ -178,22 +203,35 @@ const toileNuage = document.getElementById("nuage");
 const legendeNuage = document.getElementById("legende-nuage");
 const verdictNuage = document.getElementById("verdict-nuage");
 const sortieFacteur = document.getElementById("facteur-ponts");
+const blocChoisie = document.getElementById("bloc-choisie");
+const boutonEcraserDeux = document.getElementById("ecraser-deux");
+const etatChoisie = document.getElementById("etat-choisie");
+const nomChoisie = document.getElementById("nom-choisie");
+const verdictOrdinaire = document.getElementById("verdict-ordinaire");
+const blocClassement = document.getElementById("bloc-classement");
+const tableClassement = document.getElementById("classement");
+const choixClassement = document.getElementById("choix-classement");
+// Les sorties de la comparaison : pour chaque mesure, celle de la pièce choisie puis celle de l'ordinaire.
+const COMPARAISON = {
+  raideur: [document.getElementById("raideur-choisie"), document.getElementById("raideur-ordinaire")],
+  si: [document.getElementById("si-choisie"), document.getElementById("si-ordinaire")],
+  appuis: [document.getElementById("appuis-choisie"), document.getElementById("appuis-ordinaire")],
+  poutres: [document.getElementById("poutres-choisie"), document.getElementById("poutres-ordinaire")],
+  ponts: [document.getElementById("ponts-choisie"), document.getElementById("ponts-ordinaire")],
+  effort: [document.getElementById("effort-choisie"), document.getElementById("effort-ordinaire")],
+};
 
 const vue = {
   module: null,
-  // Le module compilé, que le fil de l'essai instancie à son tour.
+  // Le module compilé, que le fil de l'essai et la seconde instance instancient à leur tour.
   compile: null,
-  // Le fil de l'essai en cours (un Worker), ou null.
-  calcul: null,
-  // La pièce écrasée montrée (les nombres renvoyés par le fil), ou null ; `descente` va de 0 à 1 à l'écran.
-  piece: null,
-  descente: 0,
   // Le nuage lu dans le module, une fois, et le point de la colonie écrasée ici (ou null).
   nuage: null,
   pointVif: null,
+  // Le classement de la recherche lu dans le module, une fois.
+  classement: null,
   // Le numéro de la scène en cours.
   numero: 0,
-  dimensions: [32, 32, 32],
   // Le plus grand côté du cube, sur 32 : la caméra et le brouillard s'éloignent d'autant.
   echelle: 1,
   graine: GRAINE_DE_REFERENCE,
@@ -208,24 +246,13 @@ const vue = {
   tourneSeul: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   pointeurs: new Map(),
   ecart: 0,
-  // Les segments déjà écrits dans les tampons, et le premier segment du dernier pas joué.
-  ecrits: 0,
-  debutDernierPas: 0,
-  // Les arrivées vraies des segments du dernier pas, pour les allonger sans relire le module.
-  arrivees: new Float32Array(0),
-  // La part déjà montrée des segments du dernier pas (elle ne fait que croître), et la dernière part écrite.
-  croissance: 1,
-  allonge: -1,
-  // Les soudures déjà écrites, et celles d'avant le dernier pas (les seules montrées tant qu'il s'allonge).
-  souduresEcrites: 0,
-  souduresAvantDernierPas: 0,
   empreinteLue: false,
   // La taille du dessin en pixels CSS et le rapport de pixels, pour ne redimensionner qu'au besoin.
   taille: 0,
   ratio: 0,
 };
 
-// La scène three.js : le fond, la caméra, les arêtes du cube, le mur, la colonie, ses soudures, la goutte.
+// La scène three.js : le fond, la caméra, et un groupe par étage (voir plus bas).
 let rendu;
 try {
   rendu = new THREE.WebGLRenderer({ canvas: toile, antialias: true });
@@ -236,13 +263,10 @@ const scene = new THREE.Scene();
 // Un brouillard léger, de la couleur du fond : le loin s'assombrit, et l'œil lit la profondeur.
 scene.fog = new THREE.Fog(0x040607, 60, 130);
 const camera = new THREE.PerspectiveCamera(35, 1, 0.5, 600);
-const aretes = new THREE.LineSegments(
-  new THREE.BufferGeometry(),
-  new THREE.LineBasicMaterial({ color: 0xcde2cb, transparent: true, opacity: 0.3 }),
-);
-scene.add(aretes);
+
+// Les matières, partagées par les étages.
+const matiereAretes = new THREE.LineBasicMaterial({ color: 0xcde2cb, transparent: true, opacity: 0.3 });
 // Les obstacles : un pavé translucide par ligne `obstacle` du scénario, et ses arêtes plus nettes.
-const mur = new THREE.Group();
 const matiereMur = new THREE.MeshBasicMaterial({
   color: 0x6f8796,
   transparent: true,
@@ -251,58 +275,38 @@ const matiereMur = new THREE.MeshBasicMaterial({
   side: THREE.DoubleSide,
 });
 const matiereAretesMur = new THREE.LineBasicMaterial({ color: 0xa9bfcc, transparent: true, opacity: 0.6 });
-scene.add(mur);
-// Le moule : la surface entre ses cases libres et ses cases bloquées, d'un seul objet. Chaque face a une teinte selon
-// son orientation (sans lumière, c'est ce qui donne le relief).
-const moule = new THREE.Mesh(
-  new THREE.BufferGeometry(),
-  new THREE.MeshBasicMaterial({
-    vertexColors: true,
-    transparent: true,
-    opacity: 0.16,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  }),
-);
-moule.visible = false;
-scene.add(moule);
-const colonie = new THREE.LineSegments(
-  new THREE.BufferGeometry(),
-  new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.92, depthWrite: false }),
-);
-colonie.frustumCulled = false;
-scene.add(colonie);
-const soudures = new THREE.Points(
-  new THREE.BufferGeometry(),
-  new THREE.PointsMaterial({
-    map: texteRonde(),
-    color: 0xff3dd6,
-    size: 2.4,
-    sizeAttenuation: true,
-    transparent: true,
-    // Dessinées par-dessus les filaments, sans mélange additif : sur une colonie dense et claire, une soudure doit
-    // rester magenta.
-    depthTest: false,
-    depthWrite: false,
-  }),
-);
-soudures.frustumCulled = false;
-soudures.renderOrder = 2;
-scene.add(soudures);
-const goutte = new THREE.Sprite(
-  new THREE.SpriteMaterial({
-    map: texteRonde(),
-    color: 0xf2a65a,
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-  }),
-);
-goutte.scale.set(4.5, 4.5, 1);
-goutte.visible = false;
-scene.add(goutte);
-// Les deux plaques de la pièce : un pavé translucide chacune, de la largeur du cube et de l'épaisseur de l'essai.
-const plaques = new THREE.Group();
+// Le moule : chaque face a une teinte selon son orientation (sans lumière, c'est ce qui donne le relief).
+const matiereMoule = new THREE.MeshBasicMaterial({
+  vertexColors: true,
+  transparent: true,
+  opacity: 0.16,
+  depthWrite: false,
+  side: THREE.DoubleSide,
+});
+const matiereColonie = new THREE.LineBasicMaterial({
+  vertexColors: true,
+  transparent: true,
+  opacity: 0.92,
+  depthWrite: false,
+});
+const matiereSoudures = new THREE.PointsMaterial({
+  map: texteRonde(),
+  color: 0xff3dd6,
+  size: 2.4,
+  sizeAttenuation: true,
+  transparent: true,
+  // Dessinées par-dessus les filaments, sans mélange additif : sur une colonie dense et claire, une soudure doit
+  // rester magenta.
+  depthTest: false,
+  depthWrite: false,
+});
+const matiereGoutte = new THREE.SpriteMaterial({
+  map: texteRonde(),
+  color: 0xf2a65a,
+  transparent: true,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+});
 const matierePlaque = new THREE.MeshBasicMaterial({
   color: 0xe8d6aa,
   transparent: true,
@@ -311,25 +315,95 @@ const matierePlaque = new THREE.MeshBasicMaterial({
   side: THREE.DoubleSide,
 });
 const matiereAretesPlaque = new THREE.LineBasicMaterial({ color: 0xe8d6aa, transparent: true, opacity: 0.55 });
-const plaqueDuBas = new THREE.Group();
-const plaqueDuHaut = new THREE.Group();
-plaques.add(plaqueDuBas, plaqueDuHaut);
-plaques.visible = false;
-scene.add(plaques);
-// La pièce écrasée : une ligne par poutre du réseau élagué, teintée selon son effort.
-const piece = new THREE.LineSegments(
-  new THREE.BufferGeometry(),
-  new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.95, depthWrite: false }),
-);
-piece.frustumCulled = false;
-piece.visible = false;
-scene.add(piece);
-const etiquettes = ["x", "y", "z"].map((nom) => {
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texteLettre(nom), transparent: true }));
-  sprite.scale.set(2.4, 2.4, 1);
-  scene.add(sprite);
-  return sprite;
+const matierePiece = new THREE.LineBasicMaterial({
+  vertexColors: true,
+  transparent: true,
+  opacity: 0.95,
+  depthWrite: false,
 });
+const matieresLettres = ["x", "y", "z"].map(
+  (nom) => new THREE.SpriteMaterial({ map: texteLettre(nom), transparent: true }),
+);
+
+// Un étage : une colonie montrée, dans son groupe three.js (centré sur son cube), avec ce qui la dessine — les arêtes
+// du cube et le nom des axes, le mur ou le moule, les filaments, les soudures, les gouttes, les deux plaques, la pièce
+// écrasée — et ce que la page en retient entre deux images. `m` est l'instance du module qui calcule sa colonie, et
+// `scene` le numéro de sa scène.
+function creerEtage() {
+  const groupe = new THREE.Group();
+  const aretes = new THREE.LineSegments(new THREE.BufferGeometry(), matiereAretes);
+  const mur = new THREE.Group();
+  const moule = new THREE.Mesh(new THREE.BufferGeometry(), matiereMoule);
+  moule.visible = false;
+  const colonie = new THREE.LineSegments(new THREE.BufferGeometry(), matiereColonie);
+  colonie.frustumCulled = false;
+  const soudures = new THREE.Points(new THREE.BufferGeometry(), matiereSoudures);
+  soudures.frustumCulled = false;
+  soudures.renderOrder = 2;
+  const gouttes = new THREE.Group();
+  // Les deux plaques de la pièce : un pavé translucide chacune, de la largeur du cube et de l'épaisseur de l'essai.
+  const plaques = new THREE.Group();
+  const plaqueDuBas = new THREE.Group();
+  const plaqueDuHaut = new THREE.Group();
+  plaques.add(plaqueDuBas, plaqueDuHaut);
+  plaques.visible = false;
+  // La pièce écrasée : une ligne par poutre du réseau élagué, teintée selon son effort.
+  const piece = new THREE.LineSegments(new THREE.BufferGeometry(), matierePiece);
+  piece.frustumCulled = false;
+  piece.visible = false;
+  const etiquettes = matieresLettres.map((matiere) => {
+    const sprite = new THREE.Sprite(matiere);
+    sprite.scale.set(2.4, 2.4, 1);
+    return sprite;
+  });
+  groupe.add(aretes, mur, moule, colonie, soudures, gouttes, plaques, piece, ...etiquettes);
+  scene.add(groupe);
+  return {
+    groupe,
+    aretes,
+    mur,
+    moule,
+    colonie,
+    soudures,
+    gouttes,
+    plaques,
+    plaqueDuBas,
+    plaqueDuHaut,
+    piece,
+    etiquettes,
+    m: null,
+    scene: 0,
+    dimensions: [32, 32, 32],
+    // Les segments déjà écrits dans les tampons, et le premier segment du dernier pas joué.
+    ecrits: 0,
+    debutDernierPas: 0,
+    // Les arrivées vraies des segments du dernier pas, pour les allonger sans relire le module.
+    arrivees: new Float32Array(0),
+    // La part déjà montrée des segments du dernier pas (elle ne fait que croître), et la dernière part écrite.
+    croissance: 1,
+    allonge: -1,
+    // Les places réservées aux soudures, les soudures déjà écrites, et celles d'avant le dernier pas (les seules
+    // montrées tant qu'il s'allonge).
+    places: 0,
+    souduresEcrites: 0,
+    souduresAvantDernierPas: 0,
+    // Le fil de l'essai en cours (un Worker), ou null.
+    calcul: null,
+    // La pièce écrasée montrée (les nombres renvoyés par le fil), ou null ; `descente` va de 0 à 1 à l'écran.
+    donnees: null,
+    descente: 0,
+  };
+}
+
+// L'étage principal montre la scène du `<select>` ; l'ordinaire, la pièce de la scène 9 à côté de la scène 10.
+const principal = creerEtage();
+const ordinaire = creerEtage();
+ordinaire.groupe.visible = false;
+
+// Les étages montrés : le principal, et l'ordinaire dans la scène 10.
+function etages() {
+  return vue.numero === SCENE_CHOISIE ? [principal, ordinaire] : [principal];
+}
 
 // Une tache ronde et floue, pour la goutte et les soudures.
 function texteRonde() {
@@ -360,18 +434,18 @@ function texteLettre(nom) {
   return texture;
 }
 
-// Le passage des cases du moteur à l'espace de three.js (voir l'en-tête du fichier).
-function versScene(x, y, z, sortie, j) {
-  const [l, h, p] = vue.dimensions;
+// Le passage des cases du moteur à l'espace du groupe de l'étage `e` (voir l'en-tête du fichier).
+function versScene(e, x, y, z, sortie, j) {
+  const [l, h, p] = e.dimensions;
   sortie[j] = x - l / 2;
   sortie[j + 1] = z - p / 2;
   sortie[j + 2] = h / 2 - y;
 }
 
-function poserAretes() {
-  const [l, h, p] = vue.dimensions;
-  aretes.geometry.dispose();
-  aretes.geometry = new THREE.EdgesGeometry(new THREE.BoxGeometry(l, p, h));
+function poserAretes(e) {
+  const [l, h, p] = e.dimensions;
+  e.aretes.geometry.dispose();
+  e.aretes.geometry = new THREE.EdgesGeometry(new THREE.BoxGeometry(l, p, h));
   const point = new Float32Array(3);
   const reperes = [
     [l + 2.5, 0, 0],
@@ -379,21 +453,20 @@ function poserAretes() {
     [0, 0, p + 2.5],
   ];
   reperes.forEach(([x, y, z], k) => {
-    versScene(x, y, z, point, 0);
-    etiquettes[k].position.set(point[0], point[1], point[2]);
+    versScene(e, x, y, z, point, 0);
+    e.etiquettes[k].position.set(point[0], point[1], point[2]);
   });
 }
 
 // Le moule d'une scène qui en a un : les cases bloquées sont relues dans les pavés d'obstacle du module ; pour chaque
 // case libre et chacune de ses six voisines dans le cube qui est bloquée, un carré sur leur face commune.
-function poserMoule(numero) {
-  const m = vue.module;
-  moule.geometry.dispose();
-  moule.geometry = new THREE.BufferGeometry();
-  moule.visible = MOULES[numero];
-  legendeMoule.hidden = !moule.visible;
-  if (!moule.visible) return;
-  const [l, h, p] = vue.dimensions;
+function poserMoule(e) {
+  const m = e.m;
+  e.moule.geometry.dispose();
+  e.moule.geometry = new THREE.BufferGeometry();
+  e.moule.visible = MOULES[e.scene];
+  if (!e.moule.visible) return;
+  const [l, h, p] = e.dimensions;
   const bloquee = new Uint8Array(l * h * p);
   const n = m.mycelium_colonie_nb_obstacles();
   for (let i = 0; i < n; i++) {
@@ -426,7 +499,7 @@ function poserMoule(numero) {
           if (!estBloquee(x + dx, y + dy, z + dz)) continue;
           // Deux triangles : les coins 0, 1, 2 puis 0, 2, 3.
           for (const k of [0, 1, 2, 0, 2, 3]) {
-            versScene(x + coins[k][0], y + coins[k][1], z + coins[k][2], coin, 0);
+            versScene(e, x + coins[k][0], y + coins[k][1], z + coins[k][2], coin, 0);
             positions.push(coin[0], coin[1], coin[2]);
             couleurs.push(0.62 * t, 0.78 * t, 0.86 * t);
           }
@@ -434,133 +507,194 @@ function poserMoule(numero) {
       }
     }
   }
-  moule.geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  moule.geometry.setAttribute("color", new THREE.Float32BufferAttribute(couleurs, 3));
+  e.moule.geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  e.moule.geometry.setAttribute("color", new THREE.Float32BufferAttribute(couleurs, 3));
 }
 
 // Les obstacles du scénario : chaque pavé va de la case (x0, y0, z0) à la case (x1, y1, z1), bornes comprises, donc
 // de x0 à x1 + 1 en cases, et de même en y et z. Une scène qui a un moule le dessine par `poserMoule`.
-function poserMur(numero) {
-  const m = vue.module;
-  for (const objet of mur.children) objet.geometry.dispose();
-  mur.clear();
-  const n = MOULES[numero] ? 0 : m.mycelium_colonie_nb_obstacles();
+function poserMur(e) {
+  const m = e.m;
+  for (const objet of e.mur.children) objet.geometry.dispose();
+  e.mur.clear();
+  const n = MOULES[e.scene] ? 0 : m.mycelium_colonie_nb_obstacles();
   const centre = new Float32Array(3);
   for (let i = 0; i < n; i++) {
     const [x0, y0, z0, x1, y1, z1] = [0, 1, 2, 3, 4, 5].map((k) => m.mycelium_colonie_obstacle(i, k));
     const [dx, dy, dz] = [x1 + 1 - x0, y1 + 1 - y0, z1 + 1 - z0];
-    versScene(x0 + dx / 2, y0 + dy / 2, z0 + dz / 2, centre, 0);
+    versScene(e, x0 + dx / 2, y0 + dy / 2, z0 + dz / 2, centre, 0);
     // Dans three.js, la largeur suit x, la hauteur le z du moteur et la profondeur son y.
     const boite = new THREE.BoxGeometry(dx, dz, dy);
     const plein = new THREE.Mesh(boite, matiereMur);
     const bords = new THREE.LineSegments(new THREE.EdgesGeometry(boite), matiereAretesMur);
     plein.position.set(centre[0], centre[1], centre[2]);
     bords.position.copy(plein.position);
-    mur.add(plein, bords);
+    e.mur.add(plein, bords);
   }
-  legendeMur.hidden = n === 0;
 }
 
-// Les deux plaques de la scène de la pièce : celle du bas couvre les couches de 0 à l'épaisseur de l'essai, celle du
-// haut les dernières, sur toute la largeur et la hauteur du cube. Les autres scènes n'en ont pas.
-function poserPlaques(numero) {
-  const m = vue.module;
-  for (const groupe of [plaqueDuBas, plaqueDuHaut]) {
+// Les deux plaques des scènes de la pièce (9 et 10) : celle du bas couvre les couches de 0 à l'épaisseur de l'essai,
+// celle du haut les dernières, sur toute la largeur et la hauteur du cube. Les autres scènes n'en ont pas.
+function poserPlaques(e) {
+  const m = e.m;
+  for (const groupe of [e.plaqueDuBas, e.plaqueDuHaut]) {
     for (const objet of groupe.children) objet.geometry.dispose();
     groupe.clear();
     groupe.position.set(0, 0, 0);
   }
-  plaques.visible = numero === SCENE_PIECE;
-  legendePlaques.hidden = !plaques.visible;
-  if (!plaques.visible) return;
-  const [l, h, p] = vue.dimensions;
-  const e = m.mycelium_colonie_piece_epaisseur();
+  e.plaques.visible = e.scene === SCENE_PIECE || e.scene === SCENE_CHOISIE;
+  if (!e.plaques.visible) return;
+  const [l, h, p] = e.dimensions;
+  const epaisseur = m.mycelium_colonie_piece_epaisseur();
   const centre = new Float32Array(3);
   [
-    [0, e, plaqueDuBas],
-    [p - e, p, plaqueDuHaut],
+    [0, epaisseur, e.plaqueDuBas],
+    [p - epaisseur, p, e.plaqueDuHaut],
   ].forEach(([z0, z1, groupe]) => {
     const boite = new THREE.BoxGeometry(l, z1 - z0, h);
     const plein = new THREE.Mesh(boite, matierePlaque);
     const bords = new THREE.LineSegments(new THREE.EdgesGeometry(boite), matiereAretesPlaque);
-    versScene(l / 2, h / 2, (z0 + z1) / 2, centre, 0);
+    versScene(e, l / 2, h / 2, (z0 + z1) / 2, centre, 0);
     plein.position.set(centre[0], centre[1], centre[2]);
     bords.position.copy(plein.position);
     groupe.add(plein, bords);
   });
 }
 
-// Oublie la pièce montrée (et arrête un essai en cours) : la colonie se montre de nouveau, la plaque du haut remonte.
-function oublierPiece() {
-  if (vue.calcul) {
-    vue.calcul.terminate();
-    vue.calcul = null;
+// Les gouttes : une tache douce au centre de la case de chaque nourriture du scénario.
+function poserGouttes(e) {
+  const m = e.m;
+  e.gouttes.clear();
+  const point = new Float32Array(3);
+  for (let i = 0; i < m.mycelium_colonie_nb_depots(); i++) {
+    const [x, y, z] = [0, 1, 2].map((k) => m.mycelium_colonie_depot(i, k) + 0.5);
+    const goutte = new THREE.Sprite(matiereGoutte);
+    goutte.scale.set(4.5, 4.5, 1);
+    versScene(e, x, y, z, point, 0);
+    goutte.position.set(point[0], point[1], point[2]);
+    e.gouttes.add(goutte);
   }
-  vue.piece = null;
-  vue.descente = 0;
-  piece.visible = false;
-  colonie.visible = true;
-  soudures.visible = true;
-  plaqueDuHaut.position.set(0, 0, 0);
-  legendeEfforts.hidden = true;
-  legendeTemps.hidden = false;
+}
+
+// Les légendes du cube : ce que montre au moins un étage.
+function poserLegendes() {
+  const montres = etages();
+  legendeGoutte.hidden = !montres.some((e) => e.gouttes.children.length > 0);
+  legendeMur.hidden = !montres.some((e) => e.mur.children.length > 0);
+  legendeMoule.hidden = !montres.some((e) => e.moule.visible);
+  legendePlaques.hidden = !montres.some((e) => e.plaques.visible);
+  legendeSoudure.hidden = !montres.some((e) => e.places > 0);
+  const piece = montres.some((e) => e.piece.visible);
+  legendeEfforts.hidden = !piece;
+  legendeTemps.hidden = montres.every((e) => e.piece.visible);
+  legendeCote.hidden = vue.numero !== SCENE_CHOISIE;
+}
+
+// Oublie la pièce de l'étage `e` (et arrête son essai en cours) : sa colonie se montre de nouveau, sa plaque remonte.
+function oublierPieceDe(e) {
+  if (e.calcul) {
+    e.calcul.terminate();
+    e.calcul = null;
+  }
+  e.donnees = null;
+  e.descente = 0;
+  e.piece.visible = false;
+  e.colonie.visible = true;
+  e.soudures.visible = true;
+  e.plaqueDuHaut.position.set(0, 0, 0);
+}
+
+// Oublie les pièces montrées (et arrête les essais en cours) : les colonies se montrent de nouveau, les plaques
+// remontent, les nombres des deux blocs s'effacent.
+function oublierPiece() {
+  for (const e of [principal, ordinaire]) oublierPieceDe(e);
   for (const sortie of [sortieRaideur, sortieAppuis, sortiePoutres, sortiePonts, sortieEffortMax]) {
     sortie.textContent = "—";
     sortie.removeAttribute("title");
   }
   sortieRaideurSi.textContent = "";
+  for (const sorties of Object.values(COMPARAISON)) {
+    for (const sortie of sorties) {
+      sortie.textContent = "—";
+      sortie.removeAttribute("title");
+    }
+  }
   etatPiece.className = "etat";
+  etatChoisie.className = "etat";
+  poserLegendes();
   dessinerNuage(null);
 }
 
-// Le bouton « Écraser » : la croissance s'arrête, et la colonie montrée part dans un fil à part, qui l'écrase.
-function ecraser() {
-  const m = vue.module;
-  if (!m || !vue.compile || vue.calcul || m.mycelium_colonie_plaques_touchees() !== 3) return;
-  vue.enLecture = false;
-  vue.avance = 0;
-  const temps = m.mycelium_colonie_temps();
+// Vrai si un essai est en cours, dans un étage ou l'autre.
+function enCalcul() {
+  return principal.calcul !== null || ordinaire.calcul !== null;
+}
+
+// Lance l'essai de la colonie de l'étage `e` au pas `temps` dans un fil à part (un Worker), qui reçoit le module déjà
+// compilé, rejoue la même colonie, vérifie son empreinte, l'écrase et renvoie les nombres du moteur : `rendre` les
+// reçoit. Si le fil s'arrête sur une erreur, ou ne répond pas avant le délai de garde, `echouer` reçoit la phrase qui
+// le dit. Le fil est arrêté dès qu'il a répondu, et sa mémoire est rendue.
+function lancerFil(e, temps, rendre, echouer) {
   const fil = new Worker("ecrasement.js");
   let garde = 0;
-  vue.calcul = fil;
-  etatPiece.className = "etat calcul";
-  etatPiece.textContent =
-    `Calcul en cours : la colonie du pas ${temps} est écrasée dans un fil à part.`;
-  mettreAJourMesures();
+  e.calcul = fil;
   fil.onmessage = (evenement) => {
-    if (vue.calcul !== fil) return;
+    if (e.calcul !== fil) return;
     clearTimeout(garde);
     fil.terminate();
-    vue.calcul = null;
-    afficherPiece(evenement.data, temps);
-    mettreAJourMesures();
+    e.calcul = null;
+    rendre(evenement.data);
   };
   fil.onerror = (evenement) => {
-    if (vue.calcul !== fil) return;
+    if (e.calcul !== fil) return;
     clearTimeout(garde);
     evenement.preventDefault();
     fil.terminate();
-    vue.calcul = null;
-    etatPiece.className = "etat refus";
-    etatPiece.textContent =
+    e.calcul = null;
+    echouer(
       `Le calcul s'est arrêté (${evenement.message || "une erreur du fil"}) : la mémoire a peut-être manqué. ` +
-      "La page reste utilisable.";
-    mettreAJourMesures();
+        "La page reste utilisable.",
+    );
   };
   // Un fil qui meurt sans rien dire (tué par le système) ne laisse pas « Calcul en cours » à l'écran : passé le délai
-  // de garde, la page l'arrête et le dit. Un fil qui a déjà répondu, ou qu'on a arrêté, n'est plus `vue.calcul`.
+  // de garde, la page l'arrête et le dit. Un fil qui a déjà répondu, ou qu'on a arrêté, n'est plus `e.calcul`.
   garde = setTimeout(() => {
-    if (vue.calcul !== fil) return;
+    if (e.calcul !== fil) return;
     fil.terminate();
-    vue.calcul = null;
-    etatPiece.className = "etat refus";
-    etatPiece.textContent = `Le calcul n'a pas répondu en ${GARDE} secondes : il est arrêté. La page reste utilisable.`;
-    mettreAJourMesures();
+    e.calcul = null;
+    echouer(`Le calcul n'a pas répondu en ${GARDE} secondes : il est arrêté. La page reste utilisable.`);
   }, GARDE * 1000);
-  fil.postMessage({ module: vue.compile, scene: SCENE_PIECE, graine: vue.graine, pas: temps, empreinte: empreinte() });
+  fil.postMessage({ module: vue.compile, scene: e.scene, graine: vue.graine, pas: temps, empreinte: empreinte(e.m) });
 }
 
-// Montre ce que le fil a renvoyé : les nombres du moteur, la pièce élaguée et le point dans le nuage.
+// Le bouton « Écraser » de la scène 9 : la croissance s'arrête, et la colonie montrée part dans un fil à part, qui
+// l'écrase.
+function ecraser() {
+  const m = vue.module;
+  if (!m || !vue.compile || enCalcul() || m.mycelium_colonie_plaques_touchees() !== 3) return;
+  vue.enLecture = false;
+  vue.avance = 0;
+  const temps = m.mycelium_colonie_temps();
+  etatPiece.className = "etat calcul";
+  etatPiece.textContent =
+    `Calcul en cours : la colonie du pas ${temps} est écrasée dans un fil à part.`;
+  lancerFil(
+    principal,
+    temps,
+    (d) => {
+      afficherPiece(d, temps);
+      mettreAJourMesures();
+    },
+    (phrase) => {
+      etatPiece.className = "etat refus";
+      etatPiece.textContent = phrase;
+      mettreAJourMesures();
+    },
+  );
+  mettreAJourMesures();
+}
+
+// Montre ce que le fil a renvoyé pour la scène 9 : les nombres du moteur, la pièce élaguée et le point dans le nuage.
 function afficherPiece(d, temps) {
   if (d.erreur) {
     etatPiece.className = "etat refus";
@@ -569,11 +703,7 @@ function afficherPiece(d, temps) {
   }
   if (d.issue === 1 || d.issue === 2) {
     // La pièce se dessine quand elle relie les plaques ; sinon la colonie reste montrée, avec ses comptes.
-    if (d.issue === 1) {
-      vue.piece = d;
-      vue.descente = 0;
-      construirePiece(d);
-    }
+    if (d.issue === 1) construirePiece(principal, d);
     sortieAppuis.textContent = `${entier(d.tenus)} / ${entier(d.pousses)}`;
     sortiePoutres.textContent = `${entier(d.bouts.length / 2)} (${entier(d.noeuds.length / 3)} nœuds)`;
     sortiePonts.textContent = entier(d.ponts);
@@ -592,20 +722,125 @@ function afficherPiece(d, temps) {
     etatPiece.className = "etat refus";
     etatPiece.textContent = `Au pas ${temps}, la colonie ne relie pas les deux plaques : sa raideur est nulle.`;
   } else {
-    const raisons = {
-      3: "le calcul refuse cette pièce : son réseau est un mécanisme (une partie bouge sans résister)",
-      4: `cette pièce est trop grande pour le calcul (${entier(d.termes)} termes à factoriser, plus que son plafond)`,
-      5: "le calcul refuse cette pièce (une donnée hors de ses bornes)",
-    };
     etatPiece.className = "etat refus";
-    etatPiece.textContent = `Au pas ${temps}, ${raisons[d.issue] ?? `une issue inconnue (${d.issue})`}.`;
+    etatPiece.textContent = `Au pas ${temps}, ${raisonDuRefus(d)}.`;
   }
   dessinerNuage(d.issue === 1 ? { densite: d.densite, raideur: d.raideur } : null);
 }
 
-// La pièce : une ligne par poutre, de la teinte de son effort ; la colonie et ses soudures se cachent.
-function construirePiece(d) {
-  piece.geometry.dispose();
+// Ce que dit un refus du calcul (une issue 3, 4 ou 5).
+function raisonDuRefus(d) {
+  const raisons = {
+    3: "le calcul refuse cette pièce : son réseau est un mécanisme (une partie bouge sans résister)",
+    4: `cette pièce est trop grande pour le calcul (${entier(d.termes)} termes à factoriser, plus que son plafond)`,
+    5: "le calcul refuse cette pièce (une donnée hors de ses bornes)",
+  };
+  return raisons[d.issue] ?? `une issue inconnue (${d.issue})`;
+}
+
+// Le bouton « Écraser les deux » de la scène 10 : la croissance s'arrête, et les deux colonies montrées sont écrasées
+// l'une après l'autre, la choisie puis l'ordinaire, chacune dans son fil : un seul essai à la fois, pour que la
+// mémoire de la page ne monte pas plus haut qu'avec la seule pièce ordinaire.
+function ecraserLesDeux() {
+  const m = vue.module;
+  if (!m || !vue.compile || enCalcul() || m.mycelium_colonie_plaques_touchees() !== 3) return;
+  vue.enLecture = false;
+  vue.avance = 0;
+  const temps = m.mycelium_colonie_temps();
+  const faits = [];
+  const suivant = (rang) => {
+    const e = [principal, ordinaire][rang];
+    etatChoisie.className = "etat calcul";
+    etatChoisie.textContent =
+      `Calcul en cours : la pièce ${rang === 0 ? "choisie" : "ordinaire"} du pas ${temps} est écrasée dans un fil ` +
+      `à part (${rang + 1} sur 2).`;
+    const fin = (d) => {
+      faits.push(d);
+      afficherComparaison(e, rang, d);
+      if (rang === 0) suivant(1);
+      else conclureComparaison(faits, temps);
+      mettreAJourMesures();
+    };
+    lancerFil(e, temps, fin, (phrase) => fin({ erreur: phrase }));
+  };
+  suivant(0);
+  mettreAJourMesures();
+}
+
+// Écrit dans la colonne `rang` de la comparaison (0 la choisie, 1 l'ordinaire) ce que le fil a renvoyé pour l'étage
+// `e`, et dessine sa pièce si elle relie ses plaques.
+function afficherComparaison(e, rang, d) {
+  const ecrire = (cle, texte) => {
+    COMPARAISON[cle][rang].textContent = texte;
+  };
+  if (d.erreur) {
+    ecrire("raideur", "pas de calcul");
+    return;
+  }
+  if (d.issue === 1 || d.issue === 2) {
+    if (d.issue === 1) construirePiece(e, d);
+    ecrire("appuis", `${entier(d.tenus)} / ${entier(d.pousses)}`);
+    ecrire("poutres", `${entier(d.bouts.length / 2)} (${entier(d.noeuds.length / 3)} nœuds)`);
+    ecrire("ponts", entier(d.ponts));
+  }
+  if (d.issue === 1) {
+    ecrire("raideur", `${enFrancais(d.raideur)} µN par case`);
+    COMPARAISON.raideur[rang].title = `${d.raideur} µN par case : le nombre du moteur, entier`;
+    ecrire("si", `${enFrancais(d.newtons)} N/m`);
+    ecrire("effort", `${enFrancais(d.effortMax)} µN`);
+  } else if (d.issue === 2) {
+    ecrire("raideur", "0 : elle ne relie pas ses deux plaques");
+    ecrire("si", "0");
+  } else {
+    ecrire("raideur", "refusée par le calcul");
+  }
+  poserLegendes();
+}
+
+// La phrase de la fin des deux essais : qui est la plus raide, et ce que les calculs ont coûté (mesuré par la page).
+function conclureComparaison(faits, temps) {
+  const [deLaChoisie, deLOrdinaire] = faits;
+  const noms = ["la pièce choisie", "la pièce ordinaire"];
+  const fautes = faits.flatMap((d, i) => (d.erreur ? [`${noms[i]} : ${d.erreur.replace(/\.$/, "")}`] : []));
+  if (fautes.length > 0) {
+    etatChoisie.className = "etat refus";
+    etatChoisie.textContent = `Au pas ${temps}, le calcul n'a pas abouti pour ${fautes.join(" ; ")}.`;
+    return;
+  }
+  const refus = faits.flatMap((d, i) => (d.issue > 2 ? [`pour ${noms[i]}, ${raisonDuRefus(d)}`] : []));
+  if (refus.length > 0) {
+    etatChoisie.className = "etat refus";
+    etatChoisie.textContent = `Au pas ${temps}, ${refus.join(" ; ")}.`;
+    return;
+  }
+  // Une pièce qui ne relie pas ses plaques (issue 2) a une raideur nulle : la comparaison la compte zéro.
+  const ki = deLaChoisie.issue === 1 ? deLaChoisie.raideur : 0;
+  const ko = deLOrdinaire.issue === 1 ? deLOrdinaire.raideur : 0;
+  const laPlusRaide =
+    ki > ko
+      ? "la pièce choisie est la plus raide"
+      : ko > ki
+        ? "la pièce ordinaire est la plus raide"
+        : ki === 0
+          ? "aucune des deux ne relie ses deux plaques"
+          : "elles sont aussi raides";
+  // Le coût des essais qui relient : un essai qui ne relie pas s'arrête avant le calcul, sa durée ne dit rien.
+  const couts = faits.flatMap((d, i) =>
+    d.issue === 1 ? [`${noms[i]} en ${enFrancais(d.duree, 2)} s, avec ${Math.round(d.memoire)} Mo de mémoire`] : [],
+  );
+  etatChoisie.className = deLaChoisie.issue === 1 ? "etat" : "etat refus";
+  etatChoisie.textContent =
+    `Écrasées au pas ${temps}, avec la graine ${vue.graine} : ${laPlusRaide}.` +
+    (couts.length > 0
+      ? ` Calculs faits l'un après l'autre, chacun dans un fil à part : ${couts.join(" ; ")} (mesurés par la page).`
+      : "");
+}
+
+// La pièce de l'étage `e` : une ligne par poutre, de la teinte de son effort ; sa colonie et ses soudures se cachent.
+function construirePiece(e, d) {
+  e.donnees = d;
+  e.descente = 0;
+  e.piece.geometry.dispose();
   const p = d.bouts.length / 2;
   const geometrie = new THREE.BufferGeometry();
   const positions = new THREE.BufferAttribute(new Float32Array(Math.max(1, p) * 6), 3);
@@ -619,26 +854,27 @@ function construirePiece(d) {
   geometrie.setAttribute("position", positions);
   geometrie.setAttribute("color", new THREE.BufferAttribute(couleurs, 3));
   geometrie.setDrawRange(0, p * 2);
-  piece.geometry = geometrie;
-  piece.visible = true;
-  colonie.visible = false;
-  soudures.visible = false;
-  legendeTemps.hidden = true;
-  legendeEfforts.hidden = false;
-  deformerPiece(0);
+  e.piece.geometry = geometrie;
+  e.piece.visible = true;
+  e.colonie.visible = false;
+  e.soudures.visible = false;
+  poserLegendes();
+  deformerPiece(e, 0);
 }
 
-// Pose chaque nœud à sa place plus la part `f` (de 0 à 1) de son déplacement calculé, et la plaque du haut plus bas de
-// la même part de la descente : à `f` = 1, la pièce est dessinée telle que le moteur l'a calculée, à sa vraie taille.
-function deformerPiece(f) {
-  const d = vue.piece;
-  const attribut = piece.geometry.getAttribute("position");
+// Pose chaque nœud de la pièce de l'étage `e` à sa place plus la part `f` (de 0 à 1) de son déplacement calculé, et
+// la plaque du haut plus bas de la même part de la descente : à `f` = 1, la pièce est dessinée telle que le moteur l'a
+// calculée, à sa vraie taille.
+function deformerPiece(e, f) {
+  const d = e.donnees;
+  const attribut = e.piece.geometry.getAttribute("position");
   const sortie = attribut.array;
   const p = d.bouts.length / 2;
   for (let i = 0; i < p; i++) {
     for (let bout = 0; bout < 2; bout++) {
       const n = 3 * d.bouts[2 * i + bout];
       versScene(
+        e,
         d.noeuds[n] + f * d.deplacements[n],
         d.noeuds[n + 1] + f * d.deplacements[n + 1],
         d.noeuds[n + 2] + f * d.deplacements[n + 2],
@@ -648,20 +884,40 @@ function deformerPiece(f) {
     }
   }
   attribut.needsUpdate = true;
-  plaqueDuHaut.position.set(0, -f * d.delta, 0);
+  e.plaqueDuHaut.position.set(0, -f * d.delta, 0);
 }
 
-// Le bloc de la pièce : visible dans sa scène seulement ; le bouton s'allume quand la colonie touche les deux plaques.
+// Les blocs des pièces : chacun visible dans sa scène seulement ; le bouton s'allume quand la colonie (dans la scène
+// 10, la pièce choisie) touche les deux plaques.
 function mettreAJourPiece() {
   const m = vue.module;
   blocPiece.hidden = vue.numero !== SCENE_PIECE;
-  if (blocPiece.hidden) return;
+  blocChoisie.hidden = vue.numero !== SCENE_CHOISIE;
+  blocClassement.hidden = vue.numero !== SCENE_CHOISIE;
+  if (vue.numero !== SCENE_PIECE && vue.numero !== SCENE_CHOISIE) return;
   const touche = m.mycelium_colonie_plaques_touchees() === 3;
-  boutonEcraser.disabled = !touche || vue.calcul !== null;
-  if (vue.calcul || vue.piece || etatPiece.className === "etat refus") return;
-  etatPiece.textContent = touche
-    ? `Au pas ${m.mycelium_colonie_temps()}, la colonie touche les deux plaques : vous pouvez l'écraser.`
-    : "La colonie ne touche pas encore le plafond : le bouton s'allume quand elle y arrive.";
+  boutonEcraser.disabled = vue.numero !== SCENE_PIECE || !touche || enCalcul();
+  boutonEcraserDeux.disabled = vue.numero !== SCENE_CHOISIE || !touche || enCalcul();
+  if (vue.numero === SCENE_PIECE) {
+    if (enCalcul() || principal.donnees || etatPiece.className === "etat refus") return;
+    etatPiece.textContent = touche
+      ? `Au pas ${m.mycelium_colonie_temps()}, la colonie touche les deux plaques : vous pouvez l'écraser.`
+      : "La colonie ne touche pas encore le plafond : le bouton s'allume quand elle y arrive.";
+    return;
+  }
+  if (enCalcul() || principal.donnees || ordinaire.donnees || etatChoisie.className === "etat refus") return;
+  if (!touche) {
+    etatChoisie.textContent =
+      m.mycelium_colonie_temps() >= m.mycelium_colonie_duree()
+        ? `Avec la graine ${vue.graine}, la pièce choisie ne touche pas ses deux plaques à la fin de la scène : ` +
+          "elle ne tient pas, sa raideur est nulle."
+        : "La pièce choisie ne touche pas encore ses deux plaques : le bouton s'allume quand elle y arrive.";
+    return;
+  }
+  const ordinaireTouche = ordinaire.m.mycelium_colonie_plaques_touchees() === 3;
+  etatChoisie.textContent =
+    `Au pas ${m.mycelium_colonie_temps()}, la pièce choisie touche ses deux plaques : vous pouvez écraser les deux.` +
+    (ordinaireTouche ? "" : " L'ordinaire ne les touche pas à ce pas : sa raideur sera nulle.");
 }
 
 // Le nuage, lu une fois dans le module : ses points, ses colonies écartées, sa droite et le facteur des ponts.
@@ -820,9 +1076,148 @@ function dessinerNuage(vif) {
   }
 }
 
-// Réserve les tampons de la colonie pour `capacite` segments, et ceux des soudures pour `places` soudures, vides.
-function reserver(capacite, places) {
-  colonie.geometry.dispose();
+// Le classement de la recherche, lu une fois dans le module : une ligne par variante, la meilleure d'abord, avec ses
+// deux bilans de la raideur (graines de la recherche, graines neuves) et sa supériorité sur la pièce ordinaire. Les
+// nombres sont ceux du moteur ; la page ne fait que les écrire.
+function lireClassement() {
+  const m = vue.module;
+  const lignes = [];
+  const n = m.mycelium_recherche_lignes() >>> 0;
+  for (let i = 0; i < n; i++) {
+    const bilan = (partie) => {
+      const [graines, mediane, , , min, , relient, , premiere, derniere] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((k) =>
+        m.mycelium_recherche_bilan(i, partie, k),
+      );
+      return { graines, mediane, min, relient, premiere, derniere };
+    };
+    lignes.push({
+      numero: m.mycelium_recherche_variante(i) >>> 0,
+      piece: [0, 1, 2, 3, 4, 5, 6, 7].map((k) => m.mycelium_recherche_piece(i, k)),
+      recherche: bilan(0),
+      neuves: bilan(1),
+    });
+  }
+  // Les lignes de la pièce choisie (la scène 10) et de la pièce ordinaire (la scène 9) : le module les reconnaît.
+  const ligneChoisie = m.mycelium_recherche_ligne_de_la_scene(SCENE_CHOISIE) >>> 0;
+  const ligneOrdinaire = m.mycelium_recherche_ligne_de_la_scene(SCENE_PIECE) >>> 0;
+  if (lignes[ligneChoisie] === undefined || lignes[ligneOrdinaire] === undefined) {
+    choixClassement.textContent = "Le classement n'a pas pu se lire dans le moteur.";
+    return;
+  }
+  lignes.forEach((ligne, i) => {
+    ligne.batOrdinaire = m.mycelium_recherche_superiorite(i, ligneOrdinaire);
+  });
+  vue.classement = {
+    lignes,
+    ligneChoisie,
+    ligneOrdinaire,
+    premiereBatChoisie: m.mycelium_recherche_superiorite(0, ligneChoisie),
+  };
+  ecrireClassement();
+}
+
+// La pièce d'une variante en mots : son moule, sa nourriture et ses gouttes (les nombres viennent du module).
+function decrirePiece([forme, x0, y0, x1, y1, epaisseur, substrat, gouttes]) {
+  const cotes = () => `${entier(x1 - x0 + 1)} × ${entier(y1 - y0 + 1)} cases`;
+  const moules = {
+    0: () => "tout le cube",
+    1: () => `une colonne de ${cotes()}`,
+    2: () => `une brique creuse de ${cotes()}, paroi de ${entier(epaisseur)}`,
+    3: () => `un tube de ${cotes()}, paroi de ${entier(epaisseur)}`,
+  };
+  const moule = (moules[forme] ?? (() => "un moule inconnu"))();
+  const lesGouttes = gouttes === 0 ? "sans goutte" : gouttes === 1 ? "une goutte" : `${entier(gouttes)} gouttes`;
+  return `${moule} ; nourriture × ${enFrancais(substrat)} ; ${lesGouttes}`;
+}
+
+// Une rangée de tableau : une cellule `balise` (« th » ou « td ») par texte.
+function rangee(textes, balise) {
+  const tr = document.createElement("tr");
+  for (const texte of textes) {
+    const cellule = document.createElement(balise);
+    if (balise === "th") cellule.setAttribute("scope", "col");
+    cellule.textContent = texte;
+    tr.appendChild(cellule);
+  }
+  return tr;
+}
+
+// Le tableau du classement, la phrase du choix, et le nom de la pièce choisie dans la page.
+function ecrireClassement() {
+  const { lignes, ligneChoisie, ligneOrdinaire, premiereBatChoisie } = vue.classement;
+  const c = lignes[ligneChoisie];
+  const p = lignes[0];
+  const [r, n] = [c.recherche, c.neuves];
+  const tete = document.createElement("thead");
+  tete.appendChild(
+    rangee(
+      [
+        "Rang",
+        "Variante",
+        "La pièce : moule ; nourriture ; gouttes",
+        `Raideur médiane, graines ${entier(r.premiere)} à ${entier(r.derniere)}`,
+        `Relie ses plaques, graines ${entier(n.premiere)} à ${entier(n.derniere)}`,
+        `Raideur médiane, graines ${entier(n.premiere)} à ${entier(n.derniere)}`,
+        "Bat l'ordinaire",
+      ],
+      "th",
+    ),
+  );
+  const corps = document.createElement("tbody");
+  lignes.forEach((ligne, i) => {
+    const marque = i === ligneChoisie ? " (montrée)" : i === ligneOrdinaire ? " (l'ordinaire)" : "";
+    const tr = rangee(
+      [
+        i === ligneOrdinaire ? "—" : entier(i + 1),
+        `${entier(ligne.numero)}${marque}`,
+        decrirePiece(ligne.piece),
+        `${enFrancais(ligne.recherche.mediane)} µN par case`,
+        `${entier(ligne.neuves.relient)} fois sur ${entier(ligne.neuves.graines)}`,
+        `${enFrancais(ligne.neuves.mediane)} µN par case`,
+        i === ligneOrdinaire ? "—" : `${surDix(ligne.batOrdinaire)} fois sur 10`,
+      ],
+      "td",
+    );
+    if (i === ligneChoisie) tr.className = "montree";
+    corps.appendChild(tr);
+  });
+  tableClassement.replaceChildren(tete, corps);
+
+  const nom = `la ${entier(c.numero)}`;
+  nomChoisie.textContent = `La choisie (${nom})`;
+  legendeCote.textContent = `à gauche, la pièce choisie (${nom}) ; à droite, la pièce ordinaire`;
+  // Les variantes de la sélection (toutes les lignes sauf l'ordinaire) qui relient leurs plaques avec chaque graine
+  // neuve : la phrase ne dit « la seule » que si c'est vrai des nombres du module.
+  const tiennent = lignes.filter((l, i) => i !== ligneOrdinaire && l.neuves.relient === l.neuves.graines);
+  const phrases = [
+    ligneChoisie === 0
+      ? `La pièce montrée est la ${entier(c.numero)}, la première du classement.`
+      : `La pièce montrée est la ${entier(c.numero)}, ${entier(ligneChoisie + 1)}ᵉ du classement, pas la première.`,
+    tiennent.length === 1 && tiennent[0] === c
+      ? `C'est la seule des ${entier(lignes.length - 1)} qui relie ses deux plaques avec chacune des ` +
+        `${entier(n.graines)} graines neuves, et sa raideur y vaut au moins ${enFrancais(n.min)} µN par case.`
+      : `Elle relie ses deux plaques avec ${entier(n.relient)} des ${entier(n.graines)} graines neuves.`,
+  ];
+  if (ligneChoisie !== 0) {
+    const plus = p.neuves.mediane > n.mediane ? "plus" : "moins";
+    phrases.push(
+      `La ${entier(p.numero)}, la première, est ${plus} raide en médiane sur ces graines ` +
+        `(${enFrancais(p.neuves.mediane)} contre ${enFrancais(n.mediane)} µN par case)` +
+        (p.neuves.relient < p.neuves.graines
+          ? `, mais ne relie ses plaques qu'avec ${entier(p.neuves.relient)} graines sur ${entier(p.neuves.graines)} :` +
+            " avec les autres, sa raideur est nulle."
+          : "."),
+      `Si l'on tire une colonie de chacune, la ${entier(p.numero)} l'emporte ${surDix(premiereBatChoisie)} ` +
+        "fois sur 10.",
+    );
+  }
+  choixClassement.textContent = phrases.join(" ");
+}
+
+// Réserve les tampons de la colonie de l'étage `e` pour `capacite` segments, et ceux des soudures pour `places`
+// soudures, vides.
+function reserver(e, capacite, places) {
+  e.colonie.geometry.dispose();
   const geometrie = new THREE.BufferGeometry();
   const positions = new THREE.BufferAttribute(new Float32Array(Math.max(1, capacite) * 6), 3);
   const couleurs = new THREE.BufferAttribute(new Float32Array(Math.max(1, capacite) * 6), 3);
@@ -831,68 +1226,69 @@ function reserver(capacite, places) {
   geometrie.setAttribute("position", positions);
   geometrie.setAttribute("color", couleurs);
   geometrie.setDrawRange(0, 0);
-  colonie.geometry = geometrie;
-  vue.ecrits = 0;
-  vue.debutDernierPas = 0;
-  vue.arrivees = new Float32Array(0);
+  e.colonie.geometry = geometrie;
+  e.ecrits = 0;
+  e.debutDernierPas = 0;
+  e.arrivees = new Float32Array(0);
 
-  soudures.geometry.dispose();
+  e.soudures.geometry.dispose();
   const lieux = new THREE.BufferGeometry();
   const points = new THREE.BufferAttribute(new Float32Array(Math.max(1, places) * 3), 3);
   points.setUsage(THREE.DynamicDrawUsage);
   lieux.setAttribute("position", points);
   lieux.setDrawRange(0, 0);
-  soudures.geometry = lieux;
-  vue.souduresEcrites = 0;
-  vue.souduresAvantDernierPas = 0;
-  legendeSoudure.hidden = places === 0;
+  e.soudures.geometry = lieux;
+  e.places = places;
+  e.souduresEcrites = 0;
+  e.souduresAvantDernierPas = 0;
 }
 
-// Écrit dans les tampons les segments nés depuis le dernier appel ; ils forment le dernier pas joué.
-function ecrireNouveaux() {
-  const m = vue.module;
+// Écrit dans les tampons de l'étage `e` les segments nés depuis le dernier appel ; ils forment le dernier pas joué.
+function ecrireNouveaux(e) {
+  const m = e.m;
   const n = m.mycelium_colonie_nb_segments();
-  const positions = colonie.geometry.getAttribute("position");
-  const couleurs = colonie.geometry.getAttribute("color");
+  const positions = e.colonie.geometry.getAttribute("position");
+  const couleurs = e.colonie.geometry.getAttribute("color");
   const capacite = positions.count / 2;
   const fin = Math.min(n, capacite);
-  const debut = vue.ecrits;
+  const debut = e.ecrits;
   if (fin <= debut) return;
   const duree = Math.max(1, m.mycelium_colonie_duree() - 1);
   const p = positions.array;
   const c = couleurs.array;
-  vue.arrivees = new Float32Array((fin - debut) * 3);
+  e.arrivees = new Float32Array((fin - debut) * 3);
   const s = (i, k) => m.mycelium_colonie_segment(i, k);
   for (let i = debut; i < fin; i++) {
     const j = i * 6;
-    versScene(s(i, 0), s(i, 1), s(i, 2), p, j);
-    versScene(s(i, 3), s(i, 4), s(i, 5), p, j + 3);
-    vue.arrivees.set(p.subarray(j + 3, j + 6), (i - debut) * 3);
+    versScene(e, s(i, 0), s(i, 1), s(i, 2), p, j);
+    versScene(e, s(i, 3), s(i, 4), s(i, 5), p, j + 3);
+    e.arrivees.set(p.subarray(j + 3, j + 6), (i - debut) * 3);
     const rgb = couleur((m.mycelium_colonie_segment_temps(i) - 1) / duree);
     c.set(rgb, j);
     c.set(rgb, j + 3);
   }
-  vue.croissance = 0;
-  vue.allonge = -1;
+  e.croissance = 0;
+  e.allonge = -1;
   positions.addUpdateRange(debut * 6, (fin - debut) * 6);
   couleurs.addUpdateRange(debut * 6, (fin - debut) * 6);
   positions.needsUpdate = true;
   couleurs.needsUpdate = true;
-  vue.debutDernierPas = debut;
-  vue.ecrits = fin;
-  colonie.geometry.setDrawRange(0, fin * 2);
+  e.debutDernierPas = debut;
+  e.ecrits = fin;
+  e.colonie.geometry.setDrawRange(0, fin * 2);
 }
 
-// Écrit les soudures nées depuis le dernier appel ; elles sont celles du dernier pas joué.
-function ecrireSoudures() {
-  const m = vue.module;
-  const points = soudures.geometry.getAttribute("position");
+// Écrit les soudures de l'étage `e` nées depuis le dernier appel ; elles sont celles du dernier pas joué.
+function ecrireSoudures(e) {
+  const m = e.m;
+  const points = e.soudures.geometry.getAttribute("position");
   const fin = Math.min(m.mycelium_colonie_anastomoses(), points.count);
-  const debut = vue.souduresEcrites;
-  vue.souduresAvantDernierPas = debut;
+  const debut = e.souduresEcrites;
+  e.souduresAvantDernierPas = debut;
   if (fin <= debut) return;
   for (let i = debut; i < fin; i++) {
     versScene(
+      e,
       m.mycelium_colonie_soudure(i, 0),
       m.mycelium_colonie_soudure(i, 1),
       m.mycelium_colonie_soudure(i, 2),
@@ -902,58 +1298,82 @@ function ecrireSoudures() {
   }
   points.addUpdateRange(debut * 3, (fin - debut) * 3);
   points.needsUpdate = true;
-  vue.souduresEcrites = fin;
+  e.souduresEcrites = fin;
 }
 
-// Allonge les segments du dernier pas à la part `f` (de 0 à 1) de leur longueur vraie ; ses soudures paraissent
-// quand il est entier.
-function allongerDernierPas(f) {
-  soudures.geometry.setDrawRange(0, f >= 1 ? vue.souduresEcrites : vue.souduresAvantDernierPas);
-  const positions = colonie.geometry.getAttribute("position");
+// Allonge les segments du dernier pas de l'étage `e` à la part `f` (de 0 à 1) de leur longueur vraie ; ses soudures
+// paraissent quand il est entier.
+function allongerDernierPas(e, f) {
+  e.soudures.geometry.setDrawRange(0, f >= 1 ? e.souduresEcrites : e.souduresAvantDernierPas);
+  const positions = e.colonie.geometry.getAttribute("position");
   const p = positions.array;
-  const debut = vue.debutDernierPas;
-  const fin = vue.ecrits;
-  if (fin <= debut || f === vue.allonge) return;
-  vue.allonge = f;
+  const debut = e.debutDernierPas;
+  const fin = e.ecrits;
+  if (fin <= debut || f === e.allonge) return;
+  e.allonge = f;
   for (let i = debut; i < fin; i++) {
     const j = i * 6;
     const a = (i - debut) * 3;
-    for (let k = 0; k < 3; k++) p[j + 3 + k] = p[j + k] + (vue.arrivees[a + k] - p[j + k]) * f;
+    for (let k = 0; k < 3; k++) p[j + 3 + k] = p[j + k] + (e.arrivees[a + k] - p[j + k]) * f;
   }
   positions.addUpdateRange(debut * 6, (fin - debut) * 6);
   positions.needsUpdate = true;
 }
 
-function demarrer(pasDeDepart = 0) {
-  const m = vue.module;
-  const numero = Number(choixScene.value);
-  m.mycelium_colonie_choisir(numero);
-  // Une première partie, jouée sans rien dessiner, donne le nombre final de segments et de soudures : les tampons se
-  // réservent à cette taille, une fois. La colonie repart ensuite du pas 0 avec la même graine, donc à l'identique.
+// Démarre la colonie de l'étage `e` sur sa scène, avec la graine de la page. Une première partie, jouée sans rien
+// dessiner, donne le nombre final de segments et de soudures : les tampons se réservent à cette taille, une fois. La
+// colonie repart ensuite du pas 0 avec la même graine, donc à l'identique.
+function demarrerEtage(e) {
+  const m = e.m;
+  m.mycelium_colonie_choisir(e.scene);
   m.mycelium_colonie_demarrer(vue.graine);
   m.mycelium_colonie_avancer(m.mycelium_colonie_duree());
   const capacite = m.mycelium_colonie_nb_segments();
   const places = m.mycelium_colonie_anastomoses();
   m.mycelium_colonie_demarrer(vue.graine);
+  e.dimensions = [0, 1, 2].map((k) => m.mycelium_colonie_dimension(k));
+  poserAretes(e);
+  poserMur(e);
+  poserMoule(e);
+  poserPlaques(e);
+  reserver(e, capacite, places);
+  poserGouttes(e);
+}
+
+function demarrer(pasDeDepart = 0) {
+  const m = vue.module;
+  const numero = Number(choixScene.value);
   vue.numero = numero;
-  vue.dimensions = [0, 1, 2].map((k) => m.mycelium_colonie_dimension(k));
-  vue.echelle = Math.max(...vue.dimensions) / 32;
-  poserAretes();
-  poserMur(numero);
-  poserMoule(numero);
-  poserPlaques(numero);
   oublierPiece();
-  reserver(capacite, places);
-  poserGoutte();
+  principal.m = m;
+  principal.scene = numero;
+  demarrerEtage(principal);
+  const deux = numero === SCENE_CHOISIE;
+  ordinaire.groupe.visible = deux;
+  if (deux) {
+    ordinaire.scene = SCENE_PIECE;
+    demarrerEtage(ordinaire);
+  }
+  // Deux cubes côte à côte, à ECART cases l'un de l'autre : chacun tourne sur lui-même, et la caméra recule pour les
+  // voir tous les deux (leur largeur, deux côtés et l'écart, vue comme un cube de 32 cases à 40 cases près).
+  const cote = Math.max(...principal.dimensions);
+  const decalage = deux ? (cote + ECART) / 2 : 0;
+  principal.groupe.position.set(-decalage, 0, 0);
+  ordinaire.groupe.position.set(decalage, 0, 0);
+  vue.echelle = deux ? (2 * cote + ECART) / 40 : cote / 32;
+  poserLegendes();
   description.textContent = DESCRIPTIONS[numero];
   vue.empreinteLue = false;
   vue.avance = 0;
+  verdictOrdinaire.textContent = "";
   if (pasDeDepart > 0) {
-    m.mycelium_colonie_avancer(Math.min(pasDeDepart, m.mycelium_colonie_duree()));
-    ecrireNouveaux();
-    ecrireSoudures();
-    // Les pas sautés par l'adresse se montrent entiers.
-    vue.croissance = 1;
+    for (const e of etages()) {
+      e.m.mycelium_colonie_avancer(Math.min(pasDeDepart, e.m.mycelium_colonie_duree()));
+      ecrireNouveaux(e);
+      ecrireSoudures(e);
+      // Les pas sautés par l'adresse se montrent entiers.
+      e.croissance = 1;
+    }
   }
   vue.enLecture = m.mycelium_colonie_temps() < m.mycelium_colonie_duree();
   mettreAJourMesures();
@@ -961,22 +1381,12 @@ function demarrer(pasDeDepart = 0) {
   dessinerNuage(null);
 }
 
-// La goutte : une tache douce au centre de la case de la première nourriture du scénario, s'il y en a une.
-function poserGoutte() {
-  const m = vue.module;
-  const point = new Float32Array(3);
-  goutte.visible = m.mycelium_colonie_nb_depots() > 0;
-  legendeGoutte.hidden = !goutte.visible;
-  if (!goutte.visible) return;
-  const [x, y, z] = [0, 1, 2].map((k) => m.mycelium_colonie_depot(0, k) + 0.5);
-  versScene(x, y, z, point, 0);
-  goutte.position.set(point[0], point[1], point[2]);
-}
-
-function empreinte() {
+// Les huit mots de l'empreinte de la colonie de l'instance `m` (par défaut celle de la page), en 64 chiffres
+// hexadécimaux.
+function empreinte(m = vue.module) {
   let texte = "";
   for (let i = 0; i < 8; i++) {
-    texte += (vue.module.mycelium_colonie_empreinte_mot(i) >>> 0).toString(16).padStart(8, "0");
+    texte += (m.mycelium_colonie_empreinte_mot(i) >>> 0).toString(16).padStart(8, "0");
   }
   return texte;
 }
@@ -1007,10 +1417,22 @@ function mettreAJourMesures() {
       verdict.textContent = "Ce n'est pas l'empreinte de référence.";
       verdict.className = "faux";
     }
+    if (vue.numero === SCENE_CHOISIE) {
+      // La pièce ordinaire, à droite, est la colonie de la scène 9 avec la même graine : son empreinte le prouve.
+      const eo = empreinte(ordinaire.m);
+      verdictOrdinaire.textContent =
+        vue.graine !== GRAINE_DE_REFERENCE
+          ? "La pièce ordinaire est la colonie de la scène 9 avec la même graine."
+          : eo === REFERENCES[SCENE_PIECE]
+            ? "La pièce ordinaire est la colonie de la scène 9 avec la même graine : c'est son empreinte de " +
+              "référence, au bit près."
+            : "La pièce ordinaire n'a pas l'empreinte de référence de la scène 9.";
+    }
   } else if (!fini) {
     sortieEmpreinte.textContent = "—";
     verdict.textContent = "Elle s'affiche à la fin de la scène.";
     verdict.className = "";
+    verdictOrdinaire.textContent = "";
   }
   if (fini && !vue.enLecture) {
     etat.textContent = `Fin de la scène, au pas ${duree}. Glissez sur le cube pour le tourner.`;
@@ -1023,7 +1445,8 @@ function mettreAJourMesures() {
   mettreAJourPiece();
 }
 
-// Une image : jouer les pas dus à la cadence, allonger le dernier, tourner, dessiner.
+// Une image : jouer les pas dus à la cadence (pour chaque étage montré, pas pour pas), allonger le dernier, tourner,
+// dessiner.
 function image(maintenant) {
   const m = vue.module;
   const dt = vue.avant === null ? 0 : Math.min(0.1, (maintenant - vue.avant) / 1000);
@@ -1037,29 +1460,35 @@ function image(maintenant) {
         vue.avance = 0;
         break;
       }
-      allongerDernierPas(1);
-      m.mycelium_colonie_avancer(1);
-      ecrireNouveaux();
-      ecrireSoudures();
+      for (const e of etages()) {
+        allongerDernierPas(e, 1);
+        e.m.mycelium_colonie_avancer(1);
+        ecrireNouveaux(e);
+        ecrireSoudures(e);
+      }
       mettreAJourMesures();
     }
     if (!vue.enLecture) mettreAJourMesures();
   }
-  // Le dernier pas ne fait que s'allonger : une pause, ou la fin, le montre entier, et il le reste.
-  vue.croissance = vue.enLecture ? Math.max(vue.croissance, vue.avance) : 1;
-  allongerDernierPas(vue.croissance);
-  // La plaque du haut descend, et la pièce se déforme avec elle, jusqu'au déplacement calculé.
-  if (vue.piece && vue.piece.issue === 1 && vue.descente < 1) {
-    const sansMouvement = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    vue.descente = sansMouvement ? 1 : Math.min(1, vue.descente + dt / DESCENTE);
-    const t = vue.descente;
-    deformerPiece(t * t * (3 - 2 * t));
+  for (const e of etages()) {
+    // Le dernier pas ne fait que s'allonger : une pause, ou la fin, le montre entier, et il le reste.
+    e.croissance = vue.enLecture ? Math.max(e.croissance, vue.avance) : 1;
+    allongerDernierPas(e, e.croissance);
+    // La plaque du haut descend, et la pièce se déforme avec elle, jusqu'au déplacement calculé.
+    if (e.donnees && e.donnees.issue === 1 && e.descente < 1) {
+      const sansMouvement = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      e.descente = sansMouvement ? 1 : Math.min(1, e.descente + dt / DESCENTE);
+      const t = e.descente;
+      deformerPiece(e, t * t * (3 - 2 * t));
+    }
   }
   if (vue.tourneSeul && vue.pointeurs.size === 0) vue.lacet += 0.0025;
   dessiner();
   requestAnimationFrame(image);
 }
 
+// La caméra ne tourne pas autour des cubes : chaque étage tourne sur lui-même, du même angle (pour un seul cube centré,
+// c'est la même image), et deux cubes côte à côte restent côte à côte.
 function dessiner() {
   if (!rendu) return;
   const largeur = Math.max(1, Math.round(toile.clientWidth));
@@ -1070,9 +1499,9 @@ function dessiner() {
     rendu.setPixelRatio(ratio);
     rendu.setSize(largeur, largeur, false);
   }
-  const ct = Math.cos(vue.tangage);
+  for (const e of [principal, ordinaire]) e.groupe.rotation.y = -vue.lacet;
   const d = vue.distance * vue.echelle;
-  camera.position.set(d * ct * Math.sin(vue.lacet), d * Math.sin(vue.tangage), d * ct * Math.cos(vue.lacet));
+  camera.position.set(0, d * Math.sin(vue.tangage), d * Math.cos(vue.tangage));
   camera.lookAt(0, 0, 0);
   scene.fog.near = d;
   scene.fog.far = d + 70 * vue.echelle;
@@ -1134,12 +1563,15 @@ boutonLecture.addEventListener("click", () => {
   }
   // Reprendre la croissance oublie la pièce : l'essai portait sur la colonie de ce pas-ci.
   if (!vue.enLecture && vue.numero === SCENE_PIECE) oublierPiece();
+  // De même pour les deux pièces de la scène 10.
+  if (!vue.enLecture && vue.numero === SCENE_CHOISIE) oublierPiece();
   vue.enLecture = !vue.enLecture;
   vue.avance = 0;
   mettreAJourMesures();
 });
 boutonRecommencer.addEventListener("click", () => vue.module && demarrer());
 boutonEcraser.addEventListener("click", ecraser);
+boutonEcraserDeux.addEventListener("click", ecraserLesDeux);
 window.addEventListener("resize", () => dessinerNuage(vue.pointVif));
 choixScene.addEventListener("change", () => vue.module && demarrer());
 curseurVitesse.addEventListener("input", () => {
@@ -1161,8 +1593,9 @@ champGraine.addEventListener("change", () => {
   demarrer();
 });
 
-// L'adresse peut choisir la scène (de 0 à 9), le pas de départ et la graine : `colonie.html?scene=3&pas=100&graine=1`
-// ouvre la fin de la scène du mur, `colonie.html?scene=9&pas=100` celle de la pièce, prête à écraser.
+// L'adresse peut choisir la scène (de 0 à 10), le pas de départ et la graine : `colonie.html?scene=3&pas=100&graine=1`
+// ouvre la fin de la scène du mur, `colonie.html?scene=9&pas=100` celle de la pièce, prête à écraser, et
+// `colonie.html?scene=10&pas=100&graine=101` les deux pièces de la scène 10 avec la première graine neuve.
 const adresse = new URLSearchParams(window.location.search);
 const sceneDemandee = Number(adresse.get("scene"));
 if (
@@ -1192,7 +1625,11 @@ async function charger() {
     const { module, instance } = await WebAssembly.instantiate(await reponse.arrayBuffer(), {});
     vue.compile = module;
     vue.module = instance.exports;
+    // La seconde instance, celle de la pièce ordinaire de la scène 10 : le même module compilé, avec sa propre
+    // mémoire et sa propre colonie. Elle naît ici, sans rien calculer, et ne sert que dans la scène 10.
+    ordinaire.m = (await WebAssembly.instantiate(module, {})).exports;
     lireNuage();
+    lireClassement();
     demarrer(pasDemande);
     requestAnimationFrame(image);
   } catch (erreur) {
