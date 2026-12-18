@@ -501,9 +501,9 @@ fn avancer(colonie: &mut Option<Colonie3d>, piece: &mut Option<Result<Ecrasement
     colonie.avancer_n(n);
 }
 
-/// Le choix d'une scène : 1 pour 0 à 9 (le choix est retenu), 0 sinon.
+/// Le choix d'une scène : 1 pour 0 à 10 (le choix est retenu), 0 sinon.
 fn choisir(choix: &mut usize, numero: u32) -> u32 {
-    if (numero as usize) < 10 {
+    if (numero as usize) < 11 {
         *choix = numero as usize;
         1
     } else {
@@ -804,7 +804,7 @@ fn suite_native() -> String {
     // 2. Les deux numéros refusés rendent 0 sans rien changer, puis 9 est accepté.
     let avant_choix = lectures_natives(&colonie, &piece);
     let mut rendus = Vec::new();
-    for numero in [10u32, u32::MAX] {
+    for numero in [11u32, u32::MAX] {
         let rendu = choisir(&mut choix, numero);
         assert_eq!(rendu, 0, "le choix {numero} est accepté");
         assert_eq!(lectures_natives(&colonie, &piece), avant_choix, "choisir({numero}) a changé l'état");
@@ -1003,7 +1003,7 @@ fn lignes_du_fil_natives() -> String {
     }
     assert_eq!(1.0f64.to_bits(), 0x3ff0_0000_0000_0000, "la descente de la plaque vaut 1.0, au bit");
     lignes.push("fil_faux=la colonie rejouée n'a pas l'empreinte de celle de la page".to_string());
-    lignes.push("fil_refus=le moteur refuse la scène 10".to_string());
+    lignes.push("fil_refus=le moteur refuse la scène 11".to_string());
     lignes.push("messages=4".to_string());
     lignes.join("\n") + "\n"
 }

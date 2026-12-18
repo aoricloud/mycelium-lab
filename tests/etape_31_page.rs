@@ -3,7 +3,7 @@
 //!
 //! Ils font pour la pièce ce que `etape_28_page.rs` fait pour les moules :
 //!
-//! 1. le `<select id="scene">` de `colonie.html` a dix `<option>`, de valeurs `"0"` à `"9"`, et la dixième est
+//! 1. le `<select id="scene">` de `colonie.html` a onze `<option>`, de valeurs `"0"` à `"10"`, et la dixième est
 //!    « La pièce écrasée » ; le code de `colonie.js` porte l'empreinte de `references/colonie-piece.empreinte` ;
 //! 2. `colonie.html` a les seize éléments de la pièce, du bouton « Écraser » à la légende des efforts, et
 //!    `colonie.js` les demande par `getElementById` ;
@@ -20,8 +20,8 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::process::Command;
 
-/// Les dix valeurs du `<select id="scene">`, dans l'ordre de la page.
-const VALEURS_DES_SCENES: [&str; 10] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
+/// Les onze valeurs du `<select id="scene">`, dans l'ordre de la page.
+const VALEURS_DES_SCENES: [&str; 11] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
 
 /// Les seize éléments que la page de la pièce demande : le bouton, les mesures, le nuage et ses légendes.
 const IDS_DE_LA_PIECE: [&str; 16] = [
@@ -364,7 +364,7 @@ fn node_est_la() -> bool {
 // Les tests.
 // ---------------------------------------------------------------------------------------------------------------
 
-/// 1. Le `<select id="scene">` a dix `<option>`, de valeurs `"0"` à `"9"` ; la dixième contient
+/// 1. Le `<select id="scene">` a onze `<option>`, de valeurs `"0"` à `"10"` ; la dixième contient
 ///    `>La pièce écrasée</option>` ; le code de `colonie.js` contient, entre guillemets, l'empreinte de
 ///    `references/colonie-piece.empreinte`.
 #[test]
@@ -372,7 +372,7 @@ fn node_est_la() -> bool {
 fn la_dixieme_scene_est_la_piece_ecrasee() {
     let html = lire_page("colonie.html");
     let options = options_et_leurs_textes(&html, "scene");
-    assert_eq!(options.len(), VALEURS_DES_SCENES.len(), "le <select id=\"scene\"> n'a pas dix <option> : {options:?}");
+    assert_eq!(options.len(), VALEURS_DES_SCENES.len(), "le <select id=\"scene\"> n'a pas onze <option> : {options:?}");
 
     for (position, valeur) in VALEURS_DES_SCENES.iter().enumerate() {
         let (balise, _) = &options[position];
@@ -384,7 +384,7 @@ fn la_dixieme_scene_est_la_piece_ecrasee() {
         );
     }
 
-    let (_, texte) = options.last().expect("dix <option> lues");
+    let (_, texte) = options.get(9).expect("une dixième <option> lue");
     assert_eq!(texte, "la pièce écrasée", "le texte de la dixième <option> n'est pas « La pièce écrasée »");
     assert!(
         html.contains(">La pièce écrasée</option>"),
@@ -462,7 +462,10 @@ fn le_fil_de_l_essai_n_emploie_que_le_module() {
         "colonie.js ne lance pas new Worker(\"ecrasement.js\")"
     );
     assert!(code_page.contains("module: vue.compile"), "colonie.js n'envoie pas « module: vue.compile » au fil");
-    assert!(code_page.contains("empreinte: empreinte()"), "colonie.js n'envoie pas « empreinte: empreinte() » au fil");
+    assert!(
+        code_page.contains("empreinte: empreinte(e.m)"),
+        "colonie.js n'envoie pas « empreinte: empreinte(e.m) » au fil"
+    );
 
     for interdit in ["fetch(", "import", "http", ".wasm", "eval(", "XMLHttpRequest", "importScripts"] {
         assert!(!code_fil.contains(interdit), "le code de ecrasement.js contient « {interdit} »");

@@ -3600,3 +3600,154 @@ Statut **mesuré** (ce sont les nombres de ce fichier ; les tests les figent, il
 - **Un tirage au hasard** dans un espace choisi, pas une optimisation de forme.
 - **La spore n'est au plancher que dans peu de variantes** ; le chimiotropisme n'est pas tiré.
 - **La page ne montre pas encore la recherche.**
+
+# La pièce choisie sur la page (étape 33, marche 5 de la 3D)
+
+Pour la recherche de l'étape 32, André a choisi le critère « la raideur », et une pièce qui tienne à chaque fois. La
+page de la colonie (`docs/colonie.html` et `docs/colonie.js`) gagne une onzième scène : la pièce choisie par la
+recherche, à côté de la pièce ordinaire, qu'on fait pousser et qu'on écrase, avec le classement de la recherche pour la
+raideur. Le noyau ne change pas, ni l'essai, ni la recherche ; la page ne calcule rien : elle lit le module et dessine.
+
+## La scène 10
+
+`mycelium_colonie_choisir` prend un numéro de 0 à 10 : le 10 est `colonie-piece-77`, la scène de
+`scenarios/colonie-piece-77.txt`, embarquée dans le module par `include_str!` comme les dix autres. C'est la variante 77
+de `references/recherche-piece.txt`, écrite telle que `recherche::texte` l'écrit : un tube de 5 × 9 cases, de paroi 2,
+ouvert sur les deux plaques (640 cases libres, sur les 4 096 du cube) ; 1,74 fois la nourriture de la pièce dans chaque
+case, et deux gouttes de 850 et 750 ; la spore au-dessus du plancher, en (4, 9, 5). Le reste est la pièce : le cube de 16
+cases, la croissance, le couplage, le thigmotropisme, l'anastomose et les 100 pas. Sa référence est
+`references/colonie-piece-77.empreinte` (graine 1, pas 100). La scène 9 reste la pièce, la variante 0, au bit près.
+
+**Pourquoi la 77**, un choix fait sur les nombres de l'étape 32 : la ligne `selection raideur` range les cinq
+meilleures variantes par la médiane de `K` sur les graines 1 à 6 : 101, 48, 141, 215 et 77. Sur les 40 graines neuves
+(101 à 140), la 77 est la seule des cinq qui relie ses deux plaques à chaque fois : 40 sur 40, contre 32, 32, 35 et 36.
+Sa médiane y est 41,7 µN par case, son plus petit `K` 27,7, et elle est plus raide que la pièce ordinaire sur toutes
+les paires de graines. La 101, la première, a la plus grande médiane (47,2) mais ne relie pas ses plaques avec 8 graines
+sur 40 ; elle ne bat la 77 que sur 58 % des paires : entre les cinq, rien de net. « Tenir » veut dire ici relier ses
+deux plaques, sur ces 40 graines neuves ; ce n'est pas une promesse pour toute graine.
+
+## Le classement dans le module
+
+`src/vitrine_recherche.rs`, un fichier à part (le noyau, `vitrine_colonie3d` compris, ne connaît pas la recherche),
+embarque `references/recherche-raideur.txt`, un extrait de 35 Ko du fichier de la recherche (256 Ko) : les lignes de la
+variante 0 et des cinq variantes de la ligne `selection raideur`, leurs 276 mesures (les graines 1 à 6 avant la ligne
+`selection`, les graines 101 à 140 après elle) et cette ligne, au caractère près et dans l'ordre du fichier. Il relit
+chaque variante par `recherche::lire` et chaque mesure par `recherche::lire_mesure`, fait les deux bilans de chaque
+variante par `recherche::bilan` (le critère raideur, un refus comptant 0), range les lignes par `recherche::classer` des
+bilans des graines 1 à 6, et compare deux lignes par `recherche::superiorite` de leurs raideurs sur les graines neuves.
+Il ne calcule rien d'autre.
+
+Les fonctions exportées nouvelles : `mycelium_recherche_lignes` (6), `mycelium_recherche_variante` (le numéro d'une
+ligne), `mycelium_recherche_piece` (la forme et le pavé du moule, la paroi, la nourriture, le nombre de gouttes),
+`mycelium_recherche_bilan` (pour les graines de la recherche ou les graines neuves : leur nombre, la médiane de `K`, ses
+quartiles, le plus petit et le plus grand `K`, les graines où la pièce relie ses plaques, les refus, la première et la
+dernière graine), `mycelium_recherche_superiorite` et `mycelium_recherche_ligne_de_la_scene` (la ligne dont la variante
+est une scène de la page : la 9 donne la variante 0, la 10 la variante 77, les autres aucune). Le pont gagne
+`texte_de_la_scene`, qui n'est pas exportée.
+
+## La page
+
+La scène 10 montre **deux cubes côte à côte** : à gauche la pièce choisie, à droite la pièce ordinaire, poussées avec
+la même graine, pas pour pas. La pièce ordinaire est la scène 9, calculée par une **seconde instance** du même module
+compilé, créée au chargement : sa propre mémoire, sa propre colonie. Chaque cube est un groupe three.js qui tourne sur
+lui-même, du même angle. Le bouton « Écraser les deux » s'allume quand la pièce choisie touche ses deux plaques (avec la
+graine 1, au pas 37) ; il fait l'essai de l'étape 30 sur les deux colonies **l'une après l'autre**, la choisie puis
+l'ordinaire, chacune dans le fil de l'étape 31 (`docs/ecrasement.js`, inchangé), qui rejoue la colonie, vérifie son
+empreinte et l'écrase. Le bloc « La pièce choisie » écrit leurs nombres côte à côte ; une pièce qui ne relie pas ses
+plaques a une raideur nulle. À la fin de la scène, la page vérifie aussi l'empreinte de la pièce ordinaire, celle de la
+scène 9.
+
+Le bloc du classement, sous le cube, est un tableau de six lignes, les cinq puis l'ordinaire : le moule, la nourriture
+et les gouttes ; la médiane de `K` sur les graines 1 à 6 ; les graines neuves où la pièce relie ses plaques ; la
+médiane de `K` sur elles ; et « bat l'ordinaire X fois sur 10 » (la supériorité de l'étape 32 : deux raideurs nulles
+comptent pour une demi-fois ; écrite au centième le plus proche, sur 10). Une phrase, écrite des nombres du module, dit
+pourquoi la 77 ; trois notes disent ce que « tenir » veut dire (et que la pièce montrée ne tient pas avec la graine
+150), que les cinq sont une famille (des tubes, avec plus de nourriture et deux gouttes) et non une gagnante nette (la
+première ne l'emporte sur aucune des quatre autres plus de 3 fois sur 4), et que ce sont les meilleures de 240 tirages
+du simulateur, pas d'un vrai matériau.
+
+## La référence
+
+Aucune : comme à l'étape 32, « la meilleure » est la meilleure de ce tirage, sur ces graines, pour ce critère, et le
+banc ne prédit pas la résistance d'un vrai matériau. Chaque nombre affiché a son statut :
+
+| Quoi | D'où | Statut |
+|---|---|---|
+| La raideur des deux pièces (µN par case et N/m), leurs comptes, le plus grand effort | le module, `ecraser` lu tel quel (étape 31) ; pour la scène 10, le même `K` que la ligne de mesure de la recherche, au bit | **calculé** |
+| Les médianes, les graines reliées, le plus petit `K`, « bat l'ordinaire X fois sur 10 » | le module, par le code de la recherche sur l'extrait ; ce sont les nombres de la recherche | **mesuré** (étape 32), refait au bit par les tests |
+| « 240 variantes », « graines 1 à 6 », « 40 graines neuves (101 à 140) », « des tubes, avec plus de nourriture et deux gouttes », « 5 × 9 », « 1,74 », « pas 37 » | les textes de la page, prouvés par les tests contre les fichiers | **textes de la page** |
+| Le temps et la mémoire des deux essais | mesurés par la page, dans le navigateur | **mesuré par la page**, pas par le banc |
+| Les deux cubes côte à côte, leurs teintes | un dessin, sans test | **dessin** |
+
+## Ce que les tests vérifient
+
+- **`etape_33_scene.rs`** (quatre tests) : le fichier de la scène 10 est `recherche::texte` de la variante 77 du
+  fichier de la recherche (hors commentaires, au caractère près) et se relit en elle ; le pont l'embarque ; la scène 9 se
+  relit en la variante 0 et les scènes 0 à 8 ne sont pas des variantes ; ce que la page dit de la 77 est dans la
+  variante ; sa référence de la graine 1 ; et la scène 10 jouée par le pont est, pas pour pas, la colonie de
+  `recherche::colonie`, touche ses plaques au premier contact de la mesure (le pas 37 avec la graine 1) et rend, écrasée
+  au pas 100, les nombres des lignes `mesure 77 1` et `mesure 77 101` du fichier, au bit près ; la scène 9 aussi ; et,
+  hors de la recherche, la graine 150 (la 77 ne touche jamais ses deux plaques, issue 2) et la graine 173 (elle les
+  relie, `K` = 9,67 µN par case).
+- **`etape_33_classement.rs`** (six tests) : l'extrait est tiré du fichier de la recherche, au caractère près ; chaque
+  lecture `mycelium_recherche_*` égale ce que le test calcule depuis le fichier entier, sans le pont ni l'extrait ; les
+  nombres figés et ce que la page en écrit (47,2 et 41,7, 27,7 ; 8,2, 8,2, 8,9, 8,8 et 10 fois sur 10 ; 5,8) ; ce que
+  les textes de la page écrivent en dur ; les extraits mal écrits, refusés ; et les médianes, les graines reliées, le
+  plus petit `K` et les paires gagnées, refaits à part sans le code de la recherche.
+- **`etape_33_artefact.rs`** (trois tests) : les six exportations et leurs signatures ;
+  `tests/etape_33/recherche-wasm.mjs` sous Node rend, chaîne pour chaîne, la suite calculée en natif sans le pont : le
+  classement, la ligne de chaque scène, les bords, et la scène 10 aux graines 1 et 101 (premier contact, état, essai) ;
+  `tests/etape_33/fil-wasm.mjs` joue le fil sur les deux pièces, graines 1 et 102.
+- **`etape_33_page.rs`** (six tests) : onze options, la onzième « La pièce choisie et l'ordinaire » ; l'empreinte de la
+  scène 10 ; les vingt et un éléments de la scène 10 ; les phrases de la page et la description de la scène ; ce que la
+  page lit dans le module ; aucune valeur écrite en dur ; `node --check` ; et la page jouée sans navigateur
+  (`tests/etape_33/page-wasm.mjs` : `colonie.js` lui-même, le vrai module, le texte du fil, un faux document), qui
+  affiche au long d'un parcours ce que dit `tests/etape_33/page-attendue.txt`.
+- **`etape_33_modele.rs`** : cette section, et la doc de `src/lib.rs`.
+
+Quinze tests gelés changent avec elle : le numéro refusé par `mycelium_colonie_choisir` passe de 10 à 11 (étapes 21,
+25, 28 et 31, leurs scripts compris) ; les empreintes écrites dans `colonie.js` sont onze, la dernière celle de la
+scène 10 (étapes 21, 25 et 28) ; le `<select>` a onze options, la pièce écrasée à la dixième place (étapes 25 et 31) ; le
+fil reçoit l'empreinte de la colonie de l'étage qu'il écrase, `empreinte(e.m)` (étape 31) ; `src/lib.rs` dit « parmi
+onze » (étape 31).
+
+## Ce qu'on voit
+
+La onzième scène, « La pièce choisie et l'ordinaire », se choisit dans le `<select>`. Deux cubes de 16 cases côte à
+côte : à gauche, le tube de la pièce choisie, sa paroi en teinte bleutée, ses deux gouttes ; à droite, la pièce
+ordinaire, tout le cube, sa spore au plancher ; leurs plaques au plancher et au plafond. Les deux colonies poussent
+ensemble ; avec la graine 1, la choisie touche ses deux plaques au pas 37, l'ordinaire au pas 66. « Écraser les deux »
+arrête la croissance ; avec la graine 1 au pas 100, la choisie a une raideur de 35,6 µN par case (5,09 N/m), l'ordinaire
+8,29 (1,18 N/m) : les deux pièces élaguées remplacent les colonies, teintées selon leurs efforts, et chaque plaque du haut
+descend d'une case. Sous le cube, le classement : la 77 est la cinquième, et la seule des cinq à relier ses plaques
+40 fois sur 40. Le bloc « Les mesures » suit la pièce choisie.
+
+## Les mesures
+
+Du prototype, statut **mesuré**, pas une référence. Le module passe de **418 915 octets** à la taille que la tâche
+`vitrine` de cette vague a mesurée (`wc -c` de `docs/mycelium.wasm` ; le prototype, construit sous Windows : 508 985) :
+l'extrait de la recherche, le code de lecture et de bilan de la recherche, et la scène. La page, hors module et
+bibliothèques, passe de 148 013 à 174 703 octets, sous le plafond de 200 Ko. En wasm, sous Bun (le moteur
+JavaScriptCore), sur les graines 1 à 40 et 101 à 140 au pas 100 : l'essai de la pièce choisie prend de 0,37 à 1,31 s et
+monte la mémoire de son fil de 75 à 102 Mo ; celui de l'ordinaire, jusqu'à 2,0 s et 208 Mo ; les deux, l'un après
+l'autre, jusqu'à 2,7 s et 208 Mo au plus (en même temps, ils auraient pris jusqu'à 297 Mo) ; la simulation des deux
+colonies, de 0,01 à 0,06 s. Sur ces 80 graines, la 77 relie toujours ses plaques, et les 92 essais des graines de
+l'extrait redonnent son `K` au bit près. Sur les graines 141 à 260, mesurées par le juge de l'étape : elle les relie 119
+fois sur 120 ; avec la graine 150 elle ne les relie pas, et son plus petit `K` est 9,67 µN par case (graine 173).
+Chrome et Firefox ne sont pas mesurés.
+
+## Les limites
+
+- **Les meilleures de 240 tirages du simulateur, pas d'un vrai matériau** : les raideurs sont celles du réseau simulé,
+  avec les choix du banc (les raideurs d'hyphe, les ponts d'anastomose, des plaques d'une couche).
+- **« Tenir » est mesuré sur 40 graines neuves**, pas prouvé, et faux pour une graine au moins : avec la graine 150, la
+  77 ne relie pas ses plaques (la page le dit, et écrit alors sa raideur nulle) ; avec la graine 173, sa raideur est
+  plus basse que le « au moins 27,7 » des graines de la recherche.
+- **Un petit moule** : la 77 ne remplit qu'un tube de 640 cases, que le filament serre ; sa raideur pour son poids est un
+  autre critère (étape 32), et la recherche dit déjà que les gagnantes prennent les pentes faciles.
+- **Une seconde instance du module** vit avec la page dès son chargement, même hors de la scène 10 ; sa mémoire ne
+  rétrécit pas : 1,1 Mo neuve, de 7 à 18 Mo après les 100 pas de la pièce (graines 1, 2, 22 et 140, mesuré sous
+  Bun).
+- **La page n'est pas essayée par les tests dans un vrai navigateur** : les deux cubes, leur rotation, WebGL et la mise en
+  page du tableau ne sont vérifiés par aucun test ; les nombres que la page lit et les textes qu'elle écrit le sont,
+  sous Node, avec un faux document.
