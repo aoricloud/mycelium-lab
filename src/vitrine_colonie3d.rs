@@ -1,5 +1,5 @@
-//! La colonie en volume pilotée par des nombres seulement, pour une page web : la deuxième, la troisième et la
-//! quatrième marche de la 3D.
+//! La colonie en volume pilotée par des nombres seulement, pour une page web : de la deuxième à la cinquième marche
+//! de la 3D.
 //!
 //! Ce module suit [`crate::vitrine_cube`] : il est compilé en natif (les tests appellent ses fonctions comme
 //! n'importe quelle fonction Rust) et en WebAssembly (`wasm32-unknown-unknown`, module sans importation). Chaque
@@ -19,23 +19,28 @@
 //! la scène choisie, au temps 0, avec la graine donnée. Le verrou garde avec elle les soudures relevées depuis le
 //! démarrage, et le numéro de la scène que construira le prochain démarrage.
 //!
-//! # Les dix scènes
+//! # Les onze scènes
 //!
-//! Les dix fichiers de `scenarios/` que montre la page sont embarqués dans le module par `include_str!`, et
+//! Les onze fichiers de `scenarios/` que montre la page sont embarqués dans le module par `include_str!`, et
 //! [`mycelium_colonie_choisir`] en désigne un par son numéro :
 //!
-//! | numéro | fichier                            | l'étape qui l'a apportée               |
-//! |--------|------------------------------------|----------------------------------------|
-//! | 0      | `scenarios/colonie-cube.txt`       | 20, la colonie                         |
-//! | 1      | `scenarios/colonie-goutte.txt`     | 20, la colonie                         |
-//! | 2      | `scenarios/colonie-chimio.txt`     | 22, le chimiotropisme                  |
-//! | 3      | `scenarios/colonie-mur.txt`        | 23, les obstacles et le thigmotropisme |
-//! | 4      | `scenarios/colonie-anastomose.txt` | 24, l'anastomose                       |
-//! | 5      | `scenarios/colonie-boule.txt`      | 27, les formes : une boule             |
-//! | 6      | `scenarios/colonie-tore.txt`       | 27, les formes : un anneau             |
-//! | 7      | `scenarios/colonie-coquille.txt`   | 27, les formes : une brique creuse     |
-//! | 8      | `scenarios/colonie-labyrinthe.txt` | 27, les formes : un labyrinthe         |
-//! | 9      | `scenarios/colonie-piece.txt`      | 30, la pièce écrasée                   |
+//! | numéro | fichier                            | l'étape qui l'a apportée                          |
+//! |--------|------------------------------------|---------------------------------------------------|
+//! | 0      | `scenarios/colonie-cube.txt`       | 20, la colonie                                    |
+//! | 1      | `scenarios/colonie-goutte.txt`     | 20, la colonie                                    |
+//! | 2      | `scenarios/colonie-chimio.txt`     | 22, le chimiotropisme                             |
+//! | 3      | `scenarios/colonie-mur.txt`        | 23, les obstacles et le thigmotropisme            |
+//! | 4      | `scenarios/colonie-anastomose.txt` | 24, l'anastomose                                  |
+//! | 5      | `scenarios/colonie-boule.txt`      | 27, les formes : une boule                        |
+//! | 6      | `scenarios/colonie-tore.txt`       | 27, les formes : un anneau                        |
+//! | 7      | `scenarios/colonie-coquille.txt`   | 27, les formes : une brique creuse                |
+//! | 8      | `scenarios/colonie-labyrinthe.txt` | 27, les formes : un labyrinthe                    |
+//! | 9      | `scenarios/colonie-piece.txt`      | 30, la pièce écrasée                              |
+//! | 10     | `scenarios/colonie-piece-77.txt`   | 33, la pièce choisie pour sa raideur (variante 77) |
+//!
+//! La scène 10 est la variante 77 de la recherche de l'étape 32 (`references/recherche-piece.txt`), son texte tel que
+//! la recherche l'écrit ; la scène 9 en est la variante 0. Le classement de la recherche se lit par
+//! [`crate::vitrine_recherche`].
 //!
 //! Ces numéros sont fixes : la page et les tests les emploient. Avant tout choix, la scène est la 0. Choisir n'agit
 //! pas sur la colonie en cours : le choix ne vaut que pour le **prochain** [`mycelium_colonie_demarrer`], et il tient
@@ -127,7 +132,7 @@
 //! [`mycelium_colonie_obstacle`] rend `NaN` pour un obstacle qui n'existe pas ou un `k > 5`,
 //! [`mycelium_colonie_soudure`] rend `NaN` pour une soudure qui n'existe pas ou un `k > 2`, et
 //! [`mycelium_colonie_empreinte_mot`] rend 0 pour un mot d'indice 8 ou plus. [`mycelium_colonie_choisir`] rend 0,
-//! sans rien changer, pour un numéro qui n'est pas de 0 à 9. Pour la pièce : [`mycelium_colonie_piece_noeud`] rend
+//! sans rien changer, pour un numéro qui n'est pas de 0 à 10. Pour la pièce : [`mycelium_colonie_piece_noeud`] rend
 //! `NaN` pour un nœud qui n'existe pas ou un `k > 2`, [`mycelium_colonie_piece_deplacement`] pour un nœud qui
 //! n'existe pas, un `k > 5` ou un essai sans solution (issue 2), [`mycelium_colonie_piece_effort`] pour une poutre
 //! qui n'existe pas ou un essai sans solution ; [`mycelium_colonie_piece_plaque`] et [`mycelium_colonie_piece_bout`]
@@ -152,10 +157,10 @@ use crate::moule3d::{developper_3d, part_remplie};
 use crate::nuage::{Droite, ajuster};
 use crate::nuage3d::Cavite3d;
 
-/// Les dix scènes de la page, dans l'ordre de leurs numéros (0 à 9), embarquées dans le module.
+/// Les onze scènes de la page, dans l'ordre de leurs numéros (0 à 10), embarquées dans le module.
 ///
 /// L'ordre est celui du tableau de la doc du module : le numéro `n` désigne `SCENARIOS[n]`.
-const SCENARIOS: [&str; 10] = [
+const SCENARIOS: [&str; 11] = [
     include_str!("../scenarios/colonie-cube.txt"),
     include_str!("../scenarios/colonie-goutte.txt"),
     include_str!("../scenarios/colonie-chimio.txt"),
@@ -166,7 +171,14 @@ const SCENARIOS: [&str; 10] = [
     include_str!("../scenarios/colonie-coquille.txt"),
     include_str!("../scenarios/colonie-labyrinthe.txt"),
     include_str!("../scenarios/colonie-piece.txt"),
+    include_str!("../scenarios/colonie-piece-77.txt"),
 ];
+
+/// Le texte embarqué de la scène `numero` (de 0 à 10), tel que le fichier de `scenarios/` l'écrit (avant
+/// [`developper_3d`]) ; `None` pour un autre numéro. Il ne fait que lire : rien n'est exporté vers la page.
+pub fn texte_de_la_scene(numero: u32) -> Option<&'static str> {
+    SCENARIOS.get(numero as usize).copied()
+}
 
 /// L'épaisseur de chaque plaque de l'essai, en couches de cases : la couche du plancher et celle du plafond (le choix
 /// de l'étape 30).
@@ -217,9 +229,9 @@ fn verrou() -> MutexGuard<'static, VitrineColonie3d> {
     VITRINE_COLONIE3D.lock().unwrap_or_else(|empoisonne| empoisonne.into_inner())
 }
 
-/// Fixe la scène que construira le **prochain** [`mycelium_colonie_demarrer`] : de 0 à 9, voir la doc du module.
+/// Fixe la scène que construira le **prochain** [`mycelium_colonie_demarrer`] : de 0 à 10, voir la doc du module.
 ///
-/// Rend 1 si `numero` vaut de 0 à 9. Sinon rend 0 et ne change rien : le choix d'avant reste. N'agit pas sur la
+/// Rend 1 si `numero` vaut de 0 à 10. Sinon rend 0 et ne change rien : le choix d'avant reste. N'agit pas sur la
 /// colonie en cours, qui n'est pas redémarrée ni ne change de scène, ni sur l'essai gardé.
 #[unsafe(no_mangle)]
 pub extern "C" fn mycelium_colonie_choisir(numero: u32) -> u32 {

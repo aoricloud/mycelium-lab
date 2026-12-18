@@ -6,7 +6,7 @@
 // la suite de l'étape 31, dans cet ordre :
 //
 //   avant            : les seize lectures de la pièce avant tout démarrage, puis ce que rend `mycelium_colonie_ecraser` ;
-//   choix            : `choisir(10)`, `choisir(4294967295)` (chacun rend 0 et ne change aucune des seize lectures), puis
+//   choix            : `choisir(11)`, `choisir(4294967295)` (chacun rend 0 et ne change aucune des seize lectures), puis
 //                      `choisir(9)` ;
 //   etat_<t>         : `temps,duree,largeur,hauteur,profondeur,nb_segments,plaques_touchees,densite,empreinte` ;
 //   essai_<t>        : ce que rend `mycelium_colonie_ecraser`, puis `issue,raideur,newtons,piece_noeuds,piece_poutres,
@@ -205,7 +205,7 @@ const lignes = [];
 {
   const avant = lectures().join(",");
   const rendus = [];
-  for (const numero of [10, MAX_U32]) {
+  for (const numero of [11, MAX_U32]) {
     const rendu = entier("mycelium_colonie_choisir", numero);
     if (rendu !== 0) {
       echouer(`le module accepte le numéro de scène ${numero}`);

@@ -15,7 +15,7 @@
 //                 positive ou nulle et `memoire` strictement positive ; les f64 par les 16 chiffres de leurs bits ;
 //   transferts_<t> : le nombre de tampons que le fil transfère (4) ;
 //   fil_faux    : ce que le fil renvoie pour une empreinte fausse (64 zéros) : le texte de son erreur ;
-//   fil_refus   : ce que le fil renvoie pour la scène 10 : le texte de son erreur ;
+//   fil_refus   : ce que le fil renvoie pour la scène 11 : le texte de son erreur ;
 //   messages    : le nombre total de messages renvoyés (un par demande : 4).
 //
 // Aucune dépendance : les modules intégrés de Node seulement.
@@ -118,7 +118,7 @@ for (const pas of [10, 100]) {
 }
 const fausse = await demander({ module: compile, scene: 9, graine: 1, pas: 10, empreinte: "0".repeat(64) });
 lignes.push(`fil_faux=${fausse.donnees.erreur}`);
-const refus = await demander({ module: compile, scene: 10, graine: 1, pas: 10, empreinte: "0".repeat(64) });
+const refus = await demander({ module: compile, scene: 11, graine: 1, pas: 10, empreinte: "0".repeat(64) });
 lignes.push(`fil_refus=${refus.donnees.erreur}`);
 lignes.push(`messages=${messages.length}`);
 process.stdout.write(lignes.join("\n") + "\n");
