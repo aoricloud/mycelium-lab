@@ -163,7 +163,7 @@ impl Pont {
 
     /// La scène que construira le prochain démarrage : la 9 est celle de la pièce.
     fn choisir(&mut self, numero: u32) -> u32 {
-        if (numero as usize) < 10 {
+        if (numero as usize) < 11 {
             self.choix = numero as usize;
             1
         } else {
@@ -550,11 +550,11 @@ fn suite_native() -> Vec<String> {
     let mut avant = lectures.clone();
     avant.push(code.to_string());
     suite.push(ligne("avant", &avant));
-    let c1 = pont.choisir(10);
-    let apres_10 = pont.lectures();
+    let c1 = pont.choisir(11);
+    let apres_11 = pont.lectures();
     let c2 = pont.choisir(u32::MAX);
     let apres_max = pont.lectures();
-    assert_eq!(apres_10, lectures, "choisir(10) a changé une des seize lectures");
+    assert_eq!(apres_11, lectures, "choisir(11) a changé une des seize lectures");
     assert_eq!(apres_max, lectures, "choisir(u32::MAX) a changé une des seize lectures");
     let c3 = pont.choisir(9);
     suite.push(ligne("choix", &[c1.to_string(), c2.to_string(), c3.to_string()]));
@@ -760,11 +760,11 @@ fn suite_du_pont() -> Vec<String> {
     let mut avant = lectures.clone();
     avant.push(code.to_string());
     suite.push(ligne("avant", &avant));
-    let c1 = mycelium_colonie_choisir(10);
-    let apres_10 = lectures_du_pont();
+    let c1 = mycelium_colonie_choisir(11);
+    let apres_11 = lectures_du_pont();
     let c2 = mycelium_colonie_choisir(u32::MAX);
     let apres_max = lectures_du_pont();
-    assert_eq!(apres_10, lectures, "choisir(10) a changé une des seize lectures");
+    assert_eq!(apres_11, lectures, "choisir(11) a changé une des seize lectures");
     assert_eq!(apres_max, lectures, "choisir(u32::MAX) a changé une des seize lectures");
     let c3 = mycelium_colonie_choisir(9);
     suite.push(ligne("choix", &[c1.to_string(), c2.to_string(), c3.to_string()]));

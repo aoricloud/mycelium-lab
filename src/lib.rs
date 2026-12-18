@@ -67,12 +67,15 @@
 //!   rien au noyau de la colonie ;
 //! - [`tropisme`] : le chimiotropisme (un virage de la pointe vers le côté où il y a plus de nutriments) et le
 //!   thigmotropisme (ce qu'une pointe fait à son contact avec un obstacle) ;
-//! - [`vitrine_colonie3d`] : la colonie en volume pilotée par des nombres seulement (choix de la scène parmi dix,
+//! - [`vitrine_colonie3d`] : la colonie en volume pilotée par des nombres seulement (choix de la scène parmi onze,
 //!   démarrage, pas, segments, nourriture, obstacles, soudures, part remplie, densité, plaques touchées, empreinte,
 //!   essai d'écrasement entre deux plaques avec son réseau élagué, et nuage de la pièce), pour la page des étapes 21,
-//!   25, 28 et 31 — une couche à part, elle ne change rien au plan 2D ;
+//!   25, 28, 31 et 33 — une couche à part, elle ne change rien au plan 2D ;
 //! - [`vitrine_cube`] : le cube de l'étape 18 piloté par des nombres seulement (choix de la scène, démarrage, pas,
-//!   cases, masse et empreinte), pour la page — une couche à part, elle ne change rien au plan 2D.
+//!   cases, masse et empreinte), pour la page — une couche à part, elle ne change rien au plan 2D ;
+//! - [`vitrine_recherche`] : le classement de la recherche de l'étape 32 pour la raideur, piloté par des nombres
+//!   seulement (un extrait embarqué du fichier de la recherche, ses bilans et ses supériorités par [`recherche`]),
+//!   pour la page de l'étape 33 — une couche à part, elle ne change rien au noyau de la colonie.
 
 pub mod alea;
 pub mod anastomose;
@@ -109,4 +112,5 @@ pub mod tropisme;
 pub mod vitrine;
 pub mod vitrine_colonie3d;
 pub mod vitrine_cube;
+pub mod vitrine_recherche;
 pub mod voisinage;

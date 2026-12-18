@@ -39,5 +39,5 @@ fn la_section_de_modele_md_dit_la_page_les_statuts_et_les_limites() {
     }
 
     let lib = lire("src/lib.rs");
-    assert!(lib.contains("parmi dix"), "la doc de `vitrine_colonie3d` dans src/lib.rs ne dit pas « parmi dix »");
+    assert!(lib.contains("parmi onze"), "la doc de `vitrine_colonie3d` dans src/lib.rs ne dit pas « parmi onze »");
 }
