@@ -9,7 +9,7 @@
 //! Chaque point `(x, y, z)` est dans la case `(⌊x⌋, ⌊y⌋, ⌊z⌋)` (la case `(i, j, k)` est le pavé semi-ouvert
 //! `[i, i+1) × [j, j+1) × [k, k+1)`). Le segment fermé touche une case bloquée si l'un de ses points, extrémités
 //! comprises, est dans une case bloquée : finir, longer ou passer par l'arête ou le coin bas d'une case bloquée, c'est
-//! la toucher. Une case hors du cube n'est jamais bloquée (aucun indice hors du cube n'est lu).
+//! la toucher. Pour [`traverser_3d`], une case hors du cube n'est jamais bloquée (aucun indice hors du cube n'est lu).
 //!
 //! # Le parcours
 //!
@@ -42,6 +42,14 @@
 //! axe de `D`. Le sens de la face est le signe de `n_a − p_a` : le sens du mouvement du segment le long de cet axe.
 //! En 2D, cette règle redonne exactement celle de [`crate::substrat::Substrat::face_de_contact`] (verticale si la case
 //! atteinte en traversant `x` seul est bloquée, sinon horizontale si celle de `y` seul l'est, sinon verticale).
+//!
+//! # Le bord du cube, un mur
+//!
+//! [`face_touchee_3d`] fait le même parcours pour un segment qui peut finir hors du cube, en comptant comme bloquée toute
+//! case hors du cube : la première case touchée, bloquée ou dehors, l'arrête, et la face d'entrée suit la même règle. Une
+//! sortie exacte par une arête ou un coin du cube touche donc une face haute, qui est dehors, avant une face basse, qui est
+//! dedans ; puis le premier axe l'emporte, dans l'ordre `x`, `y`, `z`. En calcul exact, c'est la face que donnerait
+//! [`traverser_3d`] si le cube était entouré de cases bloquées.
 //!
 //! Le calcul n'emploie que `+`, `-`, `/`, `floor` et des comparaisons : le même résultat sur toutes les machines.
 
@@ -166,6 +174,19 @@ pub fn traverser_3d(substrat: &Substrat3d, depart: (f64, f64, f64), arrivee: (f6
         return Traversee3d::Contact(contact_entre(substrat, case, f1));
     }
     Traversee3d::Libre
+}
+
+/// L'axe de la première face que touche le segment fermé de `depart` à `arrivee`, d'un obstacle ou du bord du cube ;
+/// `None` s'il n'en touche aucune.
+///
+/// Contrat : le parcours, l'ordre et la face d'entrée sont ceux de [`traverser_3d`] (doc du module), toute case hors du
+/// cube comptant comme bloquée. `depart` est dans le cube, dans une case libre (comme tout apex) ; `arrivee` peut sortir
+/// du cube. Pour une arrivée dans `[0, largeur) × [0, hauteur) × [0, profondeur)`, c'est l'axe du contact de
+/// [`traverser_3d`], ou `None` s'il rend `Libre` ; pour une arrivée ailleurs, sans coordonnée `NaN`, c'est toujours une
+/// face. Ne lit aucune case hors du cube et ne panique pas.
+pub fn face_touchee_3d(substrat: &Substrat3d, depart: (f64, f64, f64), arrivee: (f64, f64, f64)) -> Option<Axe3d> {
+    let _ = (substrat, depart, arrivee);
+    todo!("étape 34 : la première face touchée, le dehors du cube comptant comme bloqué")
 }
 
 /// Vrai si les six coordonnées sont finies et dans le cube fermé : une coordonnée `NaN` ou infinie échoue à la

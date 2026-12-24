@@ -46,6 +46,7 @@ etape-30 = []
 etape-31 = []
 etape-32 = []
 etape-33 = []
+etape-34 = []
 
 # Les tests se compilent optimisés : la suite entière passe d'environ 5 minutes à 1 minute 20 (essai du 09/11, sur
 # la VM calme), avec les mêmes 455 tests verts, empreintes comprises. Les vérifications de débordement et les
