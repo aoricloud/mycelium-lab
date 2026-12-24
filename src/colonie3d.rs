@@ -27,7 +27,8 @@
 //! - `α < a` : la pointe **longe** l'obstacle, dans la direction `g`, projection de `d` sur le plan de la face
 //!   (`d` dont la composante `d_n` est remplacée par `0.0`, puis normée) ; elle garde en mémoire `(cap, g)`, `cap`
 //!   étant sa direction `d` de ce pas, et refait son pas dans la direction `g` ; si ce pas sort du cube, elle reste là
-//!   et oublie ; s'il touche aussi (coin concave), c'est un arrêt contre la seconde face ;
+//!   et oublie (sauf si le bord du cube est un mur : voir plus bas) ; s'il touche aussi (coin concave), c'est un arrêt
+//!   contre la seconde face ;
 //! - `α ≥ a` : elle **s'arrête et se ramifie** : elle devient inactive (sans mémoire) et, pour `+p` puis `−p`, `p`
 //!   étant la projection de sa direction sur le plan de la face (comme `g`), une pointe neuve, sans mémoire, naît à sa
 //!   position si un pas plein (`pas`) dans cette direction est libre ; chaque naissance est une ramification.
@@ -35,7 +36,19 @@
 //! Une pointe qui a une mémoire tire sa marche au hasard (résultat écrasé), puis toujours un écart de deux tirages,
 //! et ne subit pas le chimiotropisme ; elle retrouve son cap, à [`MEMOIRE_DE_DIRECTION`] degrés près, quand un pas
 //! plein dans la direction `cap` est libre (le bout du mur est passé). Le détail est dans la doc de
-//! [`Colonie3d::avancer`]. Sans obstacle, rien de tout cela n'agit : la colonie est celle d'avant, bit pour bit.
+//! [`Colonie3d::avancer`]. Sans obstacle, et si le bord du cube n'est pas un mur, rien de tout cela n'agit : la colonie
+//! est celle d'avant, bit pour bit.
+//!
+//! # Le bord du cube
+//!
+//! Par défaut, une pointe dont le pas sort du cube reste où elle est, avec sa nouvelle direction, perd sa mémoire et
+//! retentera au pas suivant. Avec la ligne `bord mur`, **le bord du cube est un mur** : le dehors du cube compte comme
+//! bloqué, et un pas qui en sort est un contact avec la première face touchée, d'un obstacle ou du bord
+//! ([`face_touchee_3d`]). La pointe s'y conduit comme contre un obstacle, sa mémoire comprise : elle longe, ou s'arrête et
+//! se ramifie ; à `thigmotropisme 0`, elle reste, et la ligne ne change rien. C'est un choix du banc, celui que le
+//! substrat fait déjà : rien ne passe par le bord du cube, comme par la face d'une case bloquée. Tant qu'aucun pas ne
+//! sort du cube, les mêmes opérations se font et les mêmes nombres se tirent : une colonie dont aucun pas n'en sort est
+//! la même, bit pour bit, avec la ligne et sans elle.
 //!
 //! # L'anastomose en volume
 //!
@@ -78,14 +91,18 @@
 //!   ([`ANGLE_CRITIQUE_MAXIMAL`]), en degrés ; absent, il vaut `0` ;
 //! - `anastomose <rayon> <delai>` : facultatif, au plus une fois ; `rayon` est un nombre fini et positif ou nul, lu
 //!   comme les autres nombres (`parse::<f64>`), `delai` un entier (de `0` à `u32::MAX`, en pas) ; absent,
-//!   l'anastomose est éteinte (`None`).
+//!   l'anastomose est éteinte (`None`) ;
+//! - `bord mur` : facultatif, au plus une fois ; le bord du cube est un mur ; absent, une pointe dont le pas sort du
+//!   cube reste où elle est : c'est la conduite par défaut. **À `thigmotropisme 0`, ou sans ligne `thigmotropisme`,
+//!   `bord mur` ne fait rien** (une pointe y attend, comme devant un obstacle), et la lecture ne le signale pas. La
+//!   ligne est **provisoire** : elle disparaîtra quand le bord du cube sera un mur pour toutes les colonies.
 //!
 //! Un entier s'écrit en chiffres seulement (ni signe ni point). Une ligne `bloc`, quelle que soit sa forme, donne
 //! [`ErreurColonie3d::BlocRefuse`] avec son numéro, dès qu'elle est lue : les obstacles d'une colonie s'écrivent
 //! `obstacle`. Une ligne inconnue ou mal formée (nombre de mots, nombre illisible ou hors de ses bornes, obstacle à
 //! l'envers) donne [`ErreurColonie3d::LigneInvalide`] avec son numéro (à partir de 1). Une directive unique répétée, ou
-//! une seconde ligne `chimiotropisme`, `thigmotropisme` ou `anastomose`, donne [`ErreurColonie3d::EnDouble`] (sur la
-//! seconde ligne, une fois celle-ci lue sans faute). Une fois tout lu, une directive unique absente donne
+//! une seconde ligne `chimiotropisme`, `thigmotropisme`, `anastomose` ou `bord`, donne [`ErreurColonie3d::EnDouble`] (sur
+//! la seconde ligne, une fois celle-ci lue sans faute). Une fois tout lu, une directive unique absente donne
 //! [`ErreurColonie3d::Manquante`], dans l'ordre `cube`, `substrat`, `spore`, `croissance`, `couplage`, `duree` ; puis
 //! une spore hors du cube, puis une nourriture hors du cube, puis un obstacle qui déborde du cube (`x1`, `y1` ou `z1`
 //! hors du cube), chacun dans l'ordre du texte, donnent [`ErreurColonie3d::HorsDuCube`] avec le numéro de sa ligne ;
@@ -120,12 +137,14 @@
 //!
 //! Sans chimiotropisme, sans obstacle, à `thigmotropisme 0` et sans anastomose, l'écriture est donc celle d'avant, octet
 //! pour octet (les empreintes des scènes `colonie-cube` et `colonie-goutte` ne changent pas, ni celle de
-//! `colonie-chimio`) ; sans la ligne `anastomose`, celle de `colonie-mur` non plus.
+//! `colonie-chimio`) ; sans la ligne `anastomose`, celle de `colonie-mur` non plus. La ligne `bord mur` n'y ajoute rien :
+//! elle ne se voit dans l'écriture que par ce qu'elle a changé, une fois qu'un pas est sorti du cube.
 
 use crate::alea::Alea;
 use crate::anastomose::Reglage;
 use crate::anastomose3d::Index3d;
-use crate::contact3d::{Axe3d, Traversee3d, traverser_3d};
+#[allow(unused_imports)] // `face_touchee_3d` sert à la doc du contrat ; la règle de l'étape 34 l'emploiera.
+use crate::contact3d::{Axe3d, Traversee3d, face_touchee_3d, traverser_3d};
 use crate::croissance::{COS, SIN};
 use crate::cube::{Bloc, Depot};
 use crate::direction3d::Direction3d;
@@ -140,7 +159,7 @@ pub const ANGLE_MAXIMAL: u32 = 180;
 pub const CASES_MAXIMALES: u64 = 256 * 256 * 256;
 
 /// Le scénario d'une colonie en volume : le cube, son substrat, ses nourritures, la spore, la croissance, le couplage,
-/// la durée, le chimiotropisme, les obstacles, le thigmotropisme et l'anastomose.
+/// la durée, le chimiotropisme, les obstacles, le thigmotropisme, l'anastomose et le bord du cube.
 ///
 /// Contrat : un scénario rendu par [`lire_scenario_colonie3d`] respecte les bornes du format (voir la doc du module) ;
 /// sa spore, ses nourritures et ses obstacles sont dans le cube, et ni la spore ni une nourriture n'est dans un
@@ -185,6 +204,9 @@ pub struct ScenarioColonie3d {
     /// Le réglage de l'anastomose (`rayon` fini et positif ou nul, `delai` en pas) ; `None` (le défaut, ligne absente)
     /// l'éteint.
     pub anastomose: Option<Reglage>,
+    /// Vrai si le bord du cube est un mur : une pointe dont le pas en sort s'y conduit comme contre un obstacle ; faux (le
+    /// défaut, ligne absente), elle reste où elle est. Sans effet à `thigmotropisme 0`.
+    pub bord_mur: bool,
 }
 
 /// Erreur de lecture ou de construction d'une colonie en volume.
@@ -214,7 +236,8 @@ pub enum ErreurColonie3d {
 ///
 /// Contrat : `id` est son rang de naissance (0, 1, 2… sans trou) ; la position est toujours dans
 /// `[0, largeur) × [0, hauteur) × [0, profondeur)`, jamais dans une case bloquée. Un apex n'est rendu inactif que par
-/// un arrêt contre un obstacle ou par une anastomose ; un apex inactif n'a pas de mémoire.
+/// un arrêt contre un obstacle (ou contre le bord du cube, s'il est un mur) ou par une anastomose ; un apex inactif n'a
+/// pas de mémoire.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Apex3d {
     /// Identifiant de l'apex.
@@ -229,8 +252,8 @@ pub struct Apex3d {
     pub direction: Direction3d,
     /// Vrai si l'apex agit encore.
     pub actif: bool,
-    /// La mémoire d'une pointe qui longe un obstacle : `(cap, g)`, sa direction au contact et sa direction de
-    /// glissement ; `None` sinon.
+    /// La mémoire d'une pointe qui longe un obstacle (ou le bord du cube, s'il est un mur) : `(cap, g)`, sa direction au
+    /// contact et sa direction de glissement ; `None` sinon.
     pub memoire: Option<(Direction3d, Direction3d)>,
 }
 
@@ -300,6 +323,7 @@ pub fn lire_scenario_colonie3d(texte: &str) -> Result<ScenarioColonie3d, ErreurC
     let mut chimiotropisme: Option<f64> = None;
     let mut thigmotropisme: Option<u32> = None;
     let mut anastomose: Option<Reglage> = None;
+    let bord_mur = false;
     let mut depots: Vec<Depot> = Vec::new();
     let mut depots_lignes: Vec<usize> = Vec::new();
     let mut obstacles: Vec<Bloc> = Vec::new();
@@ -409,6 +433,7 @@ pub fn lire_scenario_colonie3d(texte: &str) -> Result<ScenarioColonie3d, ErreurC
                 }
                 anastomose = Some(Reglage { rayon, delai });
             }
+            ["bord", ..] => todo!("étape 34 : lire la ligne `bord mur`"),
             _ => return Err(invalide),
         }
     }
@@ -462,6 +487,7 @@ pub fn lire_scenario_colonie3d(texte: &str) -> Result<ScenarioColonie3d, ErreurC
         obstacles,
         thigmotropisme: thigmotropisme.unwrap_or(0),
         anastomose,
+        bord_mur,
     })
 }
 
@@ -658,7 +684,7 @@ fn branches_d_arret(d: Direction3d, axe: Axe3d) -> (Direction3d, Direction3d) {
 ///
 /// Contrat : l'état complet est déterminé par le scénario, la graine et le nombre de pas joués ; mêmes entrées, mêmes
 /// octets ([`Colonie3d::ecrire_canonique`]). Aucun apex n'est retiré : il y en a toujours `1 + ramifications`, actifs
-/// ou non (une naissance contre un obstacle est une ramification ; un apex anastomosé reste, inactif).
+/// ou non (une naissance contre un obstacle ou contre le bord est une ramification ; un apex anastomosé reste, inactif).
 #[derive(Clone, Debug)]
 pub struct Colonie3d {
     scenario: ScenarioColonie3d,
@@ -767,16 +793,20 @@ impl Colonie3d {
     ///       la case de l'étape 2 et la direction de l'étape 1), même si `longueur` est nulle : aucun tirage si le
     ///       gradient est nul, un tirage `alea.suivant_f64()` sinon ; à `chimiotropisme = 0`, rien, aucun tirage ;
     ///    5. calcule l'arrivée `x + longueur * d.x()`, et de même en `y` et `z`, avec `d` la direction des étapes 3-4 ;
-    ///    6. si `longueur ≤ 0` ou si l'arrivée sort de `[0, largeur) × [0, hauteur) × [0, profondeur)`, reste où il est
-    ///       avec sa nouvelle direction et perd sa mémoire, sans consommer, laisser, se ramifier ni tirer davantage ;
-    ///    7. s'il y a au moins un obstacle et que [`traverser_3d`] du départ à l'arrivée rend un contact, d'axe `n` :
+    ///    6. si `longueur ≤ 0`, ou si l'arrivée sort de `[0, largeur) × [0, hauteur) × [0, profondeur)` et que le bord du
+    ///       cube n'est pas un mur (`bord_mur` faux), reste où il est avec sa nouvelle direction et perd sa mémoire, sans
+    ///       consommer, laisser, se ramifier ni tirer davantage ;
+    ///    7. un **contact**, d'axe `n` : si l'arrivée est dans le cube, celui que rend [`traverser_3d`] du départ à
+    ///       l'arrivée, s'il y a au moins un obstacle ; si elle en sort (le bord est donc un mur), la première face
+    ///       touchée, d'un obstacle ou du bord ([`face_touchee_3d`]). S'il y en a un :
     ///       - à `thigmotropisme 0`, il reste où il est avec sa direction `d`, sans rien changer d'autre ni tirer ;
     ///       - sinon, avec `d_n` la composante de `d` sur l'axe `n` : si `|d_n| < SIN[thigmotropisme]` et que la
     ///         projection `g = Direction3d::nouvelle(d avec sa composante sur n remplacée par 0.0)` existe, il
     ///         **longe** : sa mémoire devient `(d, g)`, sa direction `g`, et l'arrivée est recalculée comme à l'étape 5
-    ///         avec `g` (même `longueur`) ; si elle sort du cube, il reste où il est, direction `g`, et perd sa
-    ///         mémoire (fin de son pas) ; si [`traverser_3d`] y rend encore un contact (coin concave), c'est un arrêt
-    ///         contre ce second contact, avec la direction `g` ;
+    ///         avec `g` (même `longueur`) ; si elle sort du cube et que son bord n'est pas un mur, il reste où il est,
+    ///         direction `g`, et perd sa mémoire (fin de son pas) ; si ce pas refait a encore un contact (un coin
+    ///         concave : un obstacle, ou le bord s'il est un mur), c'est un arrêt contre ce second contact, avec la
+    ///         direction `g` ;
     ///       - sinon c'est un arrêt contre ce contact, avec la direction `d` ;
     ///    8. un **arrêt** contre un contact d'axe `n`, avec la direction `d` : l'apex devient inactif et perd sa
     ///       mémoire ; avec `v = d` dont la composante sur `n` est remplacée par `0.0`, `plus = nouvelle(v)` et
@@ -802,9 +832,12 @@ impl Colonie3d {
     ///        l'arrivée dans la direction `d.tourner(angle, phi)`, `d` étant la direction du segment laissé (`g` pour
     ///        un apex qui longe, qui garde sa mémoire) ; les ramifications croissent de 1.
     ///
-    /// Sans obstacle, l'étape 7 ne lit rien, aucun apex n'a de mémoire, et le pas est celui de l'étape 22, bit pour
-    /// bit. Sans anastomose, l'étape 10 ne fait rien (aucun index n'existe) et le pas est celui de l'étape 23, bit pour
-    /// bit.
+    /// Sans obstacle, et si le bord du cube n'est pas un mur, l'étape 7 ne lit rien, aucun apex n'a de mémoire, et le pas
+    /// est celui de l'étape 22, bit pour bit. Sans anastomose, l'étape 10 ne fait rien (aucun index n'existe) ; si, de plus,
+    /// le bord du cube n'est pas un mur, le pas est celui de l'étape 23, bit pour bit. Que le bord soit un mur n'agit qu'à
+    /// partir du premier pas dont une arrivée (étape 5 ou 7) sort du cube : tant qu'aucune n'en sort, les mêmes opérations
+    /// se font et les mêmes nombres se tirent, dans le même ordre. À `thigmotropisme 0`, cela ne change rien : la pointe
+    /// reste où elle est, comme sans mur.
     pub fn avancer(&mut self) {
         self.substrat.pas();
         self.temps += 1;
@@ -820,6 +853,7 @@ impl Colonie3d {
         // Borné à 90 par la lecture et par `verifier`.
         let angle_critique = s.thigmotropisme as usize;
         let anastomose = s.anastomose;
+        let bord_mur = s.bord_mur;
         let (largeur, hauteur, profondeur) = (s.largeur as f64, s.hauteur as f64, s.profondeur as f64);
 
         for i in 0..nb_apex_au_debut {
@@ -863,6 +897,9 @@ impl Colonie3d {
             let mut d = apex.direction;
             let (mut x1, mut y1, mut z1) = arrivee(&apex, longueur, d);
             if longueur <= 0.0 || self.dehors(x1, y1, z1) {
+                if longueur > 0.0 && bord_mur {
+                    todo!("étape 34 : le contact avec le bord du cube, un mur");
+                }
                 apex.memoire = None;
                 self.apex[i] = apex;
                 continue;
@@ -885,6 +922,9 @@ impl Colonie3d {
                         d = g;
                         (x1, y1, z1) = arrivee(&apex, longueur, g);
                         if self.dehors(x1, y1, z1) {
+                            if bord_mur {
+                                todo!("étape 34 : une pointe qui longe et sort du cube, dont le bord est un mur");
+                            }
                             apex.memoire = None;
                             self.apex[i] = apex;
                             continue;
