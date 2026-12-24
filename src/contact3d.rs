@@ -120,13 +120,58 @@ pub fn traverser_3d(substrat: &Substrat3d, depart: (f64, f64, f64), arrivee: (f6
     if !dans_le_cube(substrat, depart, arrivee) {
         return Traversee3d::Invalide;
     }
-    let f0 = case_du_plancher(depart);
-    if case_bloquee(substrat, f0) {
-        return Traversee3d::DepartBloque;
+    let bloque = |c: [i64; 3]| case_bloquee(substrat, c);
+    match parcours(depart, arrivee, &bloque) {
+        IssueParcours::DepartBloque => Traversee3d::DepartBloque,
+        IssueParcours::Libre => Traversee3d::Libre,
+        IssueParcours::Contact { case, axe, sens } => {
+            Traversee3d::Contact(Contact3d { case: (case[0] as usize, case[1] as usize, case[2] as usize), axe, sens })
+        }
     }
+}
+
+/// L'axe de la première face que touche le segment fermé de `depart` à `arrivee`, d'un obstacle ou du bord du cube ;
+/// `None` s'il n'en touche aucune.
+///
+/// Contrat : le parcours, l'ordre et la face d'entrée sont ceux de [`traverser_3d`] (doc du module), toute case hors du
+/// cube comptant comme bloquée. `depart` est dans le cube, dans une case libre (comme tout apex) ; `arrivee` peut sortir
+/// du cube. Pour une arrivée dans `[0, largeur) × [0, hauteur) × [0, profondeur)`, c'est l'axe du contact de
+/// [`traverser_3d`], ou `None` s'il rend `Libre` ; pour une arrivée ailleurs, sans coordonnée `NaN`, c'est toujours une
+/// face. Ne lit aucune case hors du cube et ne panique pas.
+pub fn face_touchee_3d(substrat: &Substrat3d, depart: (f64, f64, f64), arrivee: (f64, f64, f64)) -> Option<Axe3d> {
+    let depart = [depart.0, depart.1, depart.2];
+    let arrivee = [arrivee.0, arrivee.1, arrivee.2];
+    let bloque = |c: [i64; 3]| case_hors_ou_bloquee(substrat, c);
+    match parcours(depart, arrivee, &bloque) {
+        IssueParcours::Contact { axe, .. } => Some(axe),
+        _ => None,
+    }
+}
+
+/// Ce que rend le parcours partagé par [`traverser_3d`] et [`face_touchee_3d`].
+enum IssueParcours {
+    /// La case du départ est bloquée.
+    DepartBloque,
+    /// Aucune case bloquée n'est touchée.
+    Libre,
+    /// Première case bloquée touchée, avec l'axe et le sens de sa face d'entrée.
+    Contact { case: [i64; 3], axe: Axe3d, sens: i8 },
+}
+
+/// Le parcours du segment fermé de `depart` à `arrivee` (ordre et face d'entrée dans la doc du module) : la question
+/// « cette case est-elle bloquée ? » est `bloque`, et la face d'entrée est cherchée avec cette même question.
+fn parcours(depart: [f64; 3], arrivee: [f64; 3], bloque: &impl Fn([i64; 3]) -> bool) -> IssueParcours {
+    let f0 = case_du_plancher(depart);
+    if bloque(f0) {
+        return IssueParcours::DepartBloque;
+    }
+    let contact = |p: [i64; 3], n: [i64; 3]| {
+        let (axe, sens) = face_entree(bloque, p, n);
+        IssueParcours::Contact { case: n, axe, sens }
+    };
     let (mut case, fin, sens) = parcours_par_axe(depart, arrivee);
-    if case != f0 && case_bloquee(substrat, case) {
-        return Traversee3d::Contact(contact_entre(substrat, f0, case));
+    if case != f0 && bloque(case) {
+        return contact(f0, case);
     }
     while case != fin {
         // La frontière suivante sur chaque axe pas encore arrivé, et le paramètre `t_a` de son franchissement.
@@ -154,8 +199,8 @@ pub fn traverser_3d(substrat: &Substrat3d, depart: (f64, f64, f64), arrivee: (f6
                     passage[a] = suivante[a];
                 }
             }
-            if passage != case && case_bloquee(substrat, passage) {
-                return Traversee3d::Contact(contact_entre(substrat, case, passage));
+            if passage != case && bloque(passage) {
+                return contact(case, passage);
             }
         }
         // `case` avance d'un cran de son sens sur chaque axe de l'ensemble des plus proches.
@@ -165,28 +210,15 @@ pub fn traverser_3d(substrat: &Substrat3d, depart: (f64, f64, f64), arrivee: (f6
                 case[a] += sens[a];
             }
         }
-        if case_bloquee(substrat, case) {
-            return Traversee3d::Contact(contact_entre(substrat, ancienne, case));
+        if bloque(case) {
+            return contact(ancienne, case);
         }
     }
     let f1 = case_du_plancher(arrivee);
-    if f1 != case && case_bloquee(substrat, f1) {
-        return Traversee3d::Contact(contact_entre(substrat, case, f1));
+    if f1 != case && bloque(f1) {
+        return contact(case, f1);
     }
-    Traversee3d::Libre
-}
-
-/// L'axe de la première face que touche le segment fermé de `depart` à `arrivee`, d'un obstacle ou du bord du cube ;
-/// `None` s'il n'en touche aucune.
-///
-/// Contrat : le parcours, l'ordre et la face d'entrée sont ceux de [`traverser_3d`] (doc du module), toute case hors du
-/// cube comptant comme bloquée. `depart` est dans le cube, dans une case libre (comme tout apex) ; `arrivee` peut sortir
-/// du cube. Pour une arrivée dans `[0, largeur) × [0, hauteur) × [0, profondeur)`, c'est l'axe du contact de
-/// [`traverser_3d`], ou `None` s'il rend `Libre` ; pour une arrivée ailleurs, sans coordonnée `NaN`, c'est toujours une
-/// face. Ne lit aucune case hors du cube et ne panique pas.
-pub fn face_touchee_3d(substrat: &Substrat3d, depart: (f64, f64, f64), arrivee: (f64, f64, f64)) -> Option<Axe3d> {
-    let _ = (substrat, depart, arrivee);
-    todo!("étape 34 : la première face touchée, le dehors du cube comptant comme bloqué")
+    IssueParcours::Libre
 }
 
 /// Vrai si les six coordonnées sont finies et dans le cube fermé : une coordonnée `NaN` ou infinie échoue à la
@@ -209,6 +241,19 @@ fn case_bloquee(substrat: &Substrat3d, c: [i64; 3]) -> bool {
     let (x, y, z) = (c[0] as usize, c[1] as usize, c[2] as usize);
     if x >= substrat.largeur() || y >= substrat.hauteur() || z >= substrat.profondeur() {
         return false;
+    }
+    substrat.est_bloquee(x, y, z)
+}
+
+/// Vrai si la case `c` sort du cube ou est bloquée dans `substrat` : le dehors compte comme bloqué, et aucune case hors
+/// du cube n'est lue.
+fn case_hors_ou_bloquee(substrat: &Substrat3d, c: [i64; 3]) -> bool {
+    if c[0] < 0 || c[1] < 0 || c[2] < 0 {
+        return true;
+    }
+    let (x, y, z) = (c[0] as usize, c[1] as usize, c[2] as usize);
+    if x >= substrat.largeur() || y >= substrat.hauteur() || z >= substrat.profondeur() {
+        return true;
     }
     substrat.est_bloquee(x, y, z)
 }
@@ -241,16 +286,11 @@ fn axe(a0: f64, a1: f64) -> (i64, i64, i64) {
     }
 }
 
-/// Le contact dans la case `n`, entrée depuis la case `p` : la case `n` et la face d'entrée de [`face_entree`].
-fn contact_entre(substrat: &Substrat3d, p: [i64; 3], n: [i64; 3]) -> Contact3d {
-    let (axe, sens) = face_entree(substrat, p, n);
-    Contact3d { case: (n[0] as usize, n[1] as usize, n[2] as usize), axe, sens }
-}
-
 /// La face franchie pour entrer dans la case `n` depuis la case `p` : le seul axe qui diffère, ou, pour une entrée
 /// par une arête ou un coin, le premier axe `a` (dans l'ordre `x`, `y`, `z`) dont la case `p + (n_a − p_a) · e_a`
-/// est bloquée, à défaut le premier axe qui diffère. Le sens est le signe de `n_a − p_a`.
-fn face_entree(substrat: &Substrat3d, p: [i64; 3], n: [i64; 3]) -> (Axe3d, i8) {
+/// est bloquée, à défaut le premier axe qui diffère. Le sens est le signe de `n_a − p_a`. `bloque` est la question
+/// « cette case est-elle bloquée ? » du parcours.
+fn face_entree(bloque: &impl Fn([i64; 3]) -> bool, p: [i64; 3], n: [i64; 3]) -> (Axe3d, i8) {
     let differents = [n[0] != p[0], n[1] != p[1], n[2] != p[2]];
     let premier = (0..3).find(|&a| differents[a]).unwrap_or(0);
     let rang = if differents.iter().filter(|d| **d).count() == 1 {
@@ -264,7 +304,7 @@ fn face_entree(substrat: &Substrat3d, p: [i64; 3], n: [i64; 3]) -> (Axe3d, i8) {
             }
             let mut voisine = p;
             voisine[a] = n[a];
-            if case_bloquee(substrat, voisine) {
+            if bloque(voisine) {
                 choisi = a;
                 trouve = true;
             }

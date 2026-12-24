@@ -3751,3 +3751,66 @@ Chrome et Firefox ne sont pas mesurés.
 - **La page n'est pas essayée par les tests dans un vrai navigateur** : les deux cubes, leur rotation, WebGL et la mise en
   page du tableau ne sont vérifiés par aucun test ; les nombres que la page lit et les textes qu'elle écrit le sont,
   sous Node, avec un faux document.
+
+# Le bord du cube est un mur (étape 34)
+
+Depuis l'étape 20, une pointe dont le pas sort du cube reste où elle est et retente au pas suivant. La première pointe
+d'une colonie peut y rester des dizaines de pas, et la colonie ne pousse pas. La ligne `bord mur` d'un scénario fait du
+bord du cube un mur : une pointe s'y conduit comme contre un obstacle (étape 23). **Sans elle, rien ne change, bit pour
+bit : l'attente au bord reste la conduite par défaut**, et aucune scène ne porte encore la ligne. Elle est
+**provisoire** : elle disparaîtra quand le bord du cube sera un mur pour toutes les colonies.
+
+## Ce que fait le code
+
+- **Le contact.** Le dehors du cube compte comme bloqué. Un pas qui en sort touche la première face que son segment
+  rencontre, d'un obstacle ou du bord (`face_touchee_3d`) ; à égalité exacte, une face haute avant une face basse, puis
+  `x`, `y`, `z`.
+- **Ensuite, la règle de l'étape 23, sans exception** : longer sous l'angle critique, sinon s'arrêter et se partager en
+  `+p` et `−p`, là où un pas plein est libre. Un second contact dans le même pas, obstacle ou bord, est un coin
+  concave : un arrêt.
+- **La mémoire** est gardée, mais une face du cube n'a pas de bout : la pointe la suit tout droit jusqu'à une autre
+  face, une soudure, ou une case sans nourriture, où elle oublie.
+- **À `thigmotropisme 0`**, la ligne ne fait rien : la pointe reste où elle est, comme devant un obstacle. La lecture du
+  scénario ne le signale pas.
+- **Les tirages.** Un contact n'en fait aucun. Tant qu'aucun pas ne sort du cube, la colonie est la même, bit pour bit ;
+  l'écriture canonique n'a rien de plus.
+
+## La référence
+
+La conduite contre un mur est celle de l'étape 23, avec sa source (Held et coll. 2019). Que le bord du cube soit un mur
+est un **choix** du banc, celui que le substrat fait déjà : aucun flux ne passe par le bord.
+
+## Les mesures
+
+Statut **mesuré**, le 23/12/2026, sur les graines 2 000 001 à 2 100 000, que personne n'avait regardées, contre un
+critère écrit d'avance ; Windows et Linux ont rendu les mêmes nombres. Aucun test ne rejoue ce tableau.
+
+| | Sans la ligne | Avec |
+|---|---|---|
+| la 77 ne touche pas ses deux plaques, sur 100 000 graines | 1 349 fois | 0 fois |
+| la pièce ne touche pas ses deux plaques, sur 100 000 graines | 24 667 fois | 2 fois |
+| `K` médian de la 77, puis de la pièce (µN par case), sur les 40 premières ; 0 quand elle ne relie pas | 39,8 ; 9,2 | 40,3 ; 27,7 |
+| densité de filament dans la couche de cases du bord, sur celle du reste : la 77, puis la pièce, médianes sur ces 40 | 1,02 ; 1,00 | 1,76 ; 1,36 |
+
+Ce que cela prouve, au risque de 0,1 % : avec la ligne, la 77 échoue moins d'une fois sur 2 000, la pièce moins d'une
+fois sur 700. Cela arrive encore : sur les graines 3 000 001 à 3 100 000, la 77 échoue 3 fois. Et la règle fait parfois
+échouer une colonie qui tenait sans elle : avec la graine 3 025 821, la 77 s'éteint (un test le fige) ; avec la graine
+2 028 555, la pièce pousse, mais ne touche pas ses deux plaques en 100 pas.
+
+## Ce que les tests vérifient
+
+- **`etape_34_bord.rs`** (quatorze tests) : la colonie est celle du même cube entouré de cases bloquées, que joue la règle
+  de l'étape 23 (substrat et directions au bit près) ; des pointes suivies à la main ; la lecture de la ligne ; trois
+  empreintes, qu'un second moteur, écrit hors du dépôt, redonne ; et la conduite par défaut, sans la ligne, qui ne
+  change pas.
+- **`etape_34_contact.rs`** (sept tests) : `face_touchee_3d` contre `traverser_3d`, et contre un calcul en entiers qui ne
+  suit pas les cases.
+- **`etape_34_modele.rs`** : cette section, et la doc de la ligne.
+
+## Les limites
+
+- **L'attente au bord reste** sans la ligne, à `thigmotropisme 0`, et dans le plan (étape 7).
+- **Une pointe meurt au bord**, comme contre un moule, si aucune de ses deux branches n'a la place.
+- **Le filament s'accumule contre les faces**, et des filaments droits les suivent, comme le long d'un moule. La pièce
+  grossit (39 687 nœuds élagués en médiane sur ces 40 graines, contre 27 378 pour celles qui relient sans la ligne) et
+  coûte plus cher à écraser.
