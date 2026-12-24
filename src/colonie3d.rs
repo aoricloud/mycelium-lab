@@ -143,7 +143,6 @@
 use crate::alea::Alea;
 use crate::anastomose::Reglage;
 use crate::anastomose3d::Index3d;
-#[allow(unused_imports)] // `face_touchee_3d` sert à la doc du contrat ; la règle de l'étape 34 l'emploiera.
 use crate::contact3d::{Axe3d, Traversee3d, face_touchee_3d, traverser_3d};
 use crate::croissance::{COS, SIN};
 use crate::cube::{Bloc, Depot};
@@ -323,7 +322,7 @@ pub fn lire_scenario_colonie3d(texte: &str) -> Result<ScenarioColonie3d, ErreurC
     let mut chimiotropisme: Option<f64> = None;
     let mut thigmotropisme: Option<u32> = None;
     let mut anastomose: Option<Reglage> = None;
-    let bord_mur = false;
+    let mut bord_mur = false;
     let mut depots: Vec<Depot> = Vec::new();
     let mut depots_lignes: Vec<usize> = Vec::new();
     let mut obstacles: Vec<Bloc> = Vec::new();
@@ -433,7 +432,13 @@ pub fn lire_scenario_colonie3d(texte: &str) -> Result<ScenarioColonie3d, ErreurC
                 }
                 anastomose = Some(Reglage { rayon, delai });
             }
-            ["bord", ..] => todo!("étape 34 : lire la ligne `bord mur`"),
+            ["bord", "mur"] => {
+                if bord_mur {
+                    return Err(ErreurColonie3d::EnDouble("bord"));
+                }
+                bord_mur = true;
+            }
+            ["bord", ..] => return Err(invalide),
             _ => return Err(invalide),
         }
     }
@@ -896,45 +901,39 @@ impl Colonie3d {
             // 5-6. L'arrivée ; un apex bloqué garde sa position et sa nouvelle direction, et perd sa mémoire.
             let mut d = apex.direction;
             let (mut x1, mut y1, mut z1) = arrivee(&apex, longueur, d);
-            if longueur <= 0.0 || self.dehors(x1, y1, z1) {
-                if longueur > 0.0 && bord_mur {
-                    todo!("étape 34 : le contact avec le bord du cube, un mur");
-                }
+            if longueur <= 0.0 || (self.dehors(x1, y1, z1) && !bord_mur) {
                 apex.memoire = None;
                 self.apex[i] = apex;
                 continue;
             }
 
-            // 7. Le contact avec un obstacle.
+            // 7. Le contact avec un obstacle ou le bord du cube, un mur.
             let mut arret: Option<Axe3d> = None;
-            if a_des_obstacles && let Some(contact) = self.contact(&apex, (x1, y1, z1)) {
+            if let Some(axe_contact) = self.contact(&apex, (x1, y1, z1)) {
                 if angle_critique == 0 {
                     // À angle nul, la pointe reste, garde sa direction, et retentera au pas suivant.
                     self.apex[i] = apex;
                     continue;
                 }
-                let rasant = composante(d, contact.axe).abs() < SIN[angle_critique];
-                match projection(d, contact.axe) {
+                let rasant = composante(d, axe_contact).abs() < SIN[angle_critique];
+                match projection(d, axe_contact) {
                     Some(g) if rasant => {
                         // Elle longe : mémoire du cap et de la direction de glissement, puis le pas est refait.
                         apex.memoire = Some((d, g));
                         apex.direction = g;
                         d = g;
                         (x1, y1, z1) = arrivee(&apex, longueur, g);
-                        if self.dehors(x1, y1, z1) {
-                            if bord_mur {
-                                todo!("étape 34 : une pointe qui longe et sort du cube, dont le bord est un mur");
-                            }
+                        if self.dehors(x1, y1, z1) && !bord_mur {
                             apex.memoire = None;
                             self.apex[i] = apex;
                             continue;
                         }
                         if let Some(second) = self.contact(&apex, (x1, y1, z1)) {
                             // Un coin concave : c'est un arrêt contre le second contact.
-                            arret = Some(second.axe);
+                            arret = Some(second);
                         }
                     }
-                    _ => arret = Some(contact.axe),
+                    _ => arret = Some(axe_contact),
                 }
             }
 
@@ -1008,12 +1007,20 @@ impl Colonie3d {
         x < 0.0 || y < 0.0 || z < 0.0 || x >= largeur || y >= hauteur || z >= profondeur
     }
 
-    /// Le contact du segment de l'apex à `fin`, s'il y en a un. Le départ d'un apex n'est jamais bloqué et `fin` est
-    /// dans le cube : [`traverser_3d`] ne rend alors que `Libre` ou `Contact`.
-    fn contact(&self, apex: &Apex3d, fin: (f64, f64, f64)) -> Option<crate::contact3d::Contact3d> {
-        match traverser_3d(&self.substrat, (apex.x, apex.y, apex.z), fin) {
-            Traversee3d::Contact(contact) => Some(contact),
-            _ => None,
+    /// L'axe du contact du segment de l'apex à `fin`, s'il y en a un : si `fin` est dans le cube, celui que rend
+    /// [`traverser_3d`] quand il y a au moins un obstacle ; si `fin` en sort (le bord du cube est alors un mur), celui que
+    /// rend [`face_touchee_3d`]. Rend `None` sinon.
+    fn contact(&self, apex: &Apex3d, fin: (f64, f64, f64)) -> Option<Axe3d> {
+        let depart = (apex.x, apex.y, apex.z);
+        if self.dehors(fin.0, fin.1, fin.2) {
+            face_touchee_3d(&self.substrat, depart, fin)
+        } else if self.scenario.obstacles.is_empty() {
+            None
+        } else {
+            match traverser_3d(&self.substrat, depart, fin) {
+                Traversee3d::Contact(contact) => Some(contact.axe),
+                _ => None,
+            }
         }
     }
 
