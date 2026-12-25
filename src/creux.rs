@@ -159,6 +159,45 @@ impl MatriceCreuse {
         MatriceCreuse { n, debuts, colonnes, valeurs, noeud_de: (0..n).collect() }
     }
 
+    /// La matrice de blocs de `cote × cote` termes dont on donne le motif et les ajouts, sans jamais garder la liste des
+    /// ajouts : la mémoire prise est celle de la matrice, à peu de chose près. Pour chaque nœud `a`, `voisins[a]` est la
+    /// liste croissante, sans répétition, des nœuds `b` dont le bloc `(a, b)` est rangé (lui-même compris s'il l'est) ; tous
+    /// les termes d'un bloc rangé le sont, même nuls. `ajouts` reçoit une fonction `(a, b, i, j, v)` qui ajoute `v` au terme
+    /// `(cote · a + i, cote · b + j)`, dans l'ordre des appels et à partir de zéro. L'inconnue `cote · a + i` appartient au
+    /// nœud `a`. Si chaque place d'un bloc rangé reçoit au moins un ajout, c'est la matrice que
+    /// [`MatriceCreuse::depuis_termes`] rend pour la liste des mêmes triplets, bit pour bit, avec ces nœuds.
+    ///
+    /// # Panics
+    ///
+    /// Panique si un ajout tombe hors du motif : un bloc qui n'est pas rangé, ou une place hors du bloc (le message contient
+    /// « hors du motif ») ; ou si `a` n'est pas un nœud.
+    pub fn depuis_blocs(
+        cote: usize,
+        voisins: &[Vec<usize>],
+        ajouts: impl FnOnce(&mut dyn FnMut(usize, usize, usize, usize, f64)),
+    ) -> MatriceCreuse {
+        let n = cote * voisins.len();
+        let mut debuts = Vec::with_capacity(n + 1);
+        debuts.push(0);
+        let blocs: usize = voisins.iter().map(Vec::len).sum();
+        let mut colonnes = Vec::with_capacity(cote * cote * blocs);
+        for liste in voisins {
+            for _ in 0..cote {
+                for &b in liste {
+                    colonnes.extend((0..cote).map(|j| cote * b + j));
+                }
+                debuts.push(colonnes.len());
+            }
+        }
+        let mut valeurs = vec![0.0; colonnes.len()];
+        ajouts(&mut |a, b, i, j, v| {
+            let rang = voisins[a].binary_search(&b).unwrap_or_else(|_| panic!("le bloc ({a}, {b}) est hors du motif"));
+            assert!(i < cote && j < cote, "le terme ({i}, {j}) d'un bloc de {cote} × {cote} est hors du motif");
+            valeurs[debuts[cote * a + i] + cote * rang + j] += v;
+        });
+        MatriceCreuse { n, debuts, colonnes, valeurs, noeud_de: (0..n).map(|i| i / cote).collect() }
+    }
+
     /// La matrice creuse d'une matrice pleine `a` de `n × n` nombres, rangée ligne par ligne : ses termes non nuls (un
     /// `NaN` compte comme non nul ; `-0.0` est un zéro).
     ///
