@@ -3005,8 +3005,9 @@ positive dont on ne range que les termes non nuls (`MatriceCreuse`, ses deux tri
   `t = GJ/L` : `a E + 12b P`, `6bL S`, `t E + 4bL² P`, `−t E + 2bL² P`. **Sans trigonométrie ni repère de section** : elle est
   égale à `Tᵀ k T`, la forme des cours, pour n'importe quel repère de section. Une poutre le long d'un axe a exactement les
   termes de la 2D, et la matrice est exactement symétrique.
-- **L'assemblage** donne à `MatriceCreuse` les 144 termes de chaque poutre, nuls compris : le motif ne dépend pas de la
-  direction des poutres, et le triangle inférieur a 21 termes par nœud qui porte une poutre et 36 par poutre.
+- **L'assemblage** ajoute à `MatriceCreuse` les 144 termes de chaque poutre, nuls compris, chacun à sa place (depuis
+  l'étape 35 ; avant, il en gardait d'abord la liste) : le motif ne dépend pas de la direction des poutres, et le triangle
+  inférieur a 21 termes par nœud qui porte une poutre et 36 par poutre.
 - **Les efforts** de chaque poutre, dans le repère du réseau : `[F_a, M_a, F_b, M_b]` (ce que les nœuds exercent sur elle),
   l'effort normal `N = e·F_b` (positif en traction), la torsion `T = e·M_b`, les moments de flexion `m_a` et `m_b` au
   bout `a` et au bout `b`, et l'**énergie** `N² L/(2 EA) + T² L/(2 GJ) + L (|m_a|² + m_a·m_b + |m_b|²)/(6 EI)`, égale à
@@ -3051,7 +3052,7 @@ les rejouent pas.
 
 - **La plus grosse colonie mesurée** : 20 338 segments, 106 836 inconnues libres. Une fois ses poutres de moins de 0,01 case
   fondues comme à l'étape 15 (`COURT`), elle se factorise **sans aucun remplissage**, en 0,31 s et 167 Mo pour tout le
-  processus : la mémoire est surtout l'assemblage.
+  processus : la mémoire est surtout l'assemblage (c'était avant l'étape 35, qui l'allège).
 - **Une grille cubique** : 18³ nœuds remplissent `L` de 15,9 millions de termes (18 s) ; celle de 20³ en demanderait
   26 569 188, et est **refusée par le plafond** (le refus coûte 2 s). Le plafond de 20 000 000 termes est entre les deux.
 - **Le plein** de `systeme` plafonne vers 3 000 inconnues : 3,8 s et 187 Mo pour 2 994.
@@ -3110,9 +3111,9 @@ les rejouent pas.
 - **Une colonie brute est refusée comme mécanisme** : sans fonte des poutres trop courtes ni élagage des branches pendantes,
   le noyau dépose des segments de quelques millionièmes de case, et la matrice est trop mal conditionnée. **C'est le réseau
   de l'étape 30 qui la rend calculable, pas le solveur.**
-- **Le plafond ne borne pas la mémoire de l'assemblage** : il compte les termes de `L`, avant qu'elle soit prise, mais
-  l'assemblage de la matrice (144 termes par poutre, nuls compris) est pris avant ; c'est lui qui pèse sur la colonie de la
-  mesure ci-dessus.
+- **Le plafond ne borne pas la mémoire de l'assemblage** : il compte les termes de `L`, avant qu'elle soit prise, mais la
+  matrice est prise avant (36 termes par nœud et 72 par poutre, nuls compris). Jusqu'à l'étape 35, la liste des 144 termes
+  de chaque poutre l'était aussi ; c'est elle qui pèse sur la colonie de la mesure ci-dessus.
 - **Un contraste de raideurs au-delà de 2e10 environ** rend un réseau valide indiscernable d'un mécanisme : il est refusé,
   jamais calculé. De même une poutre bien trop courte devant ses voisines : dans le test, de raideurs d'hyphe, une poutre de
   1e-4 devant des poutres de 1 est refusée.
@@ -3341,7 +3342,8 @@ nombres d'une graine à un pas (les autres commandes de l'exemple sont `campagne
   Euler-Bernoulli pour des poutres trapues, sans cisaillement ; petits déplacements, comportement linéaire.
 - **Le plafond du solveur creux.** Au pas 100, 14 graines sur 40 demandent plus de 4 millions de termes de `L` (jusqu'à
   4,67 millions) : **la page devra en tenir compte.** Le plafond est de 20 000 000.
-- **La mémoire est surtout l'assemblage des poutres**, pas la factorisation (étape 29).
+- **La mémoire est surtout l'assemblage des poutres**, pas la factorisation (étape 29) : c'était vrai jusqu'à l'étape 35,
+  qui n'en garde plus la liste des termes.
 - **Deux graines (21 et 34) gardent une pointe posée au plancher qui n'avance plus** : c'est le noyau de l'étape 20, pas cette
   étape, et elle n'y change rien.
 - **Les points d'une même graine sont corrélés** : une pente de nuage n'a pas la précision que son `R²` laisse croire ; la
@@ -3814,3 +3816,42 @@ fois sur 700. Cela arrive encore : sur les graines 3 000 001 à 3 100 000, la 77
 - **Le filament s'accumule contre les faces**, et des filaments droits les suivent, comme le long d'un moule. La pièce
   grossit (39 687 nœuds élagués en médiane sur ces 40 graines, contre 27 378 pour celles qui relient sans la ligne) et
   coûte plus cher à écraser.
+
+# Le calcul plus léger (étape 35)
+
+Une première correction du calcul de la raideur (étapes 29 et 30), pour la page. **Ce sont les mêmes opérations, dans le
+même ordre : aucun nombre ne change, bit pour bit.** Quand le bord du cube est un mur (étape 34), la pièce pousse plus dru, et
+son réseau grossit : l'essai de la page aurait demandé jusqu'à plus de 300 Mo avec le calcul d'avant, quand un téléphone
+peut manquer de mémoire au-delà de 200 (étape 31).
+
+## Ce que fait le code
+
+- **La mémoire** (`MatriceCreuse::depuis_blocs`, dans `src/creux.rs`, et `matrice_de_raideur`, dans `src/poutres3d.rs`).
+  L'étape 29 rangeait d'abord dans une liste les 144 termes de chaque poutre, puis la triait pour en faire la matrice :
+  la liste pesait bien plus que la matrice. Le motif vient maintenant le premier (pour chaque nœud qui porte une poutre,
+  lui-même et les nœuds qu'une poutre lui joint), puis chaque terme s'ajoute à sa place, poutre après poutre, dans l'ordre
+  d'avant.
+
+## Les mesures
+
+Statut **mesuré**, le 25/12/2026, dans Edge 159 sur un PC Windows : ce que la page dit elle-même de ses deux essais, le
+bord du cube étant un mur, avec une graine qui donne de gros réseaux (5 025 990). Une fois chacun ; aucun test ne les
+rejoue.
+
+| | Avant | Après |
+|---|---|---|
+| un réseau de 42 135 nœuds (une boîte creuse) | 308 Mo, 7,8 s | 179 Mo, 7,6 s |
+| un réseau de 41 514 nœuds (la pièce de l'étape 30) | 299 Mo, 1,8 s | 155 Mo, 1,3 s |
+
+## Ce que les tests vérifient
+
+- **`etape_35_assemblage.rs`** (cinq tests) : la matrice faite par blocs est celle de la liste des mêmes termes, au bit
+  près, sur des motifs et des réseaux au hasard et sur celui d'une colonie ; un ajout hors du motif panique.
+- **`etape_35_memoire.rs`** : les octets demandés pendant l'assemblage d'un arbre de 20 000 nœuds, comptés : au plus
+  1,25 fois la matrice, contre plus de 3 fois avec la liste (relevé à la main : 1,04 et 4,85).
+
+## Les limites
+
+- **L'attente ne change pas ici** : une seconde correction suit.
+- **Le module de la page se reconstruit à l'étape 36**, avec la règle du bord pour toutes les colonies : les deux arrivent
+  ensemble sur la page, pour que l'essai le plus lourd n'y monte pas à plus de 300 Mo.

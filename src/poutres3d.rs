@@ -214,10 +214,11 @@ pub fn matrice_de_la_poutre(e: [f64; 3], longueur: f64, ea: f64, ei: f64, gj: f6
 
 /// La matrice de raideur du réseau avant tout appui : `6n × 6n` (`n` nœuds), creuse, exactement symétrique, les six
 /// inconnues du nœud `i` rattachées au nœud `i` (pour la renumérotation). `K = Σ K_e` sur les poutres, dans l'ordre de
-/// la liste : les 144 termes de chaque poutre sont donnés à [`MatriceCreuse::depuis_termes`], **nuls compris**, poutre
-/// après poutre, `(ddl[i], ddl[j], K_e[i][j])` pour `i` puis `j` croissants, avec
-/// `ddl = [6a, …, 6a + 5, 6b, …, 6b + 5]`. Le motif de la matrice ne dépend donc pas de la direction des poutres :
-/// dans son triangle inférieur, 21 termes par nœud qui porte une poutre et 36 par poutre.
+/// la liste : les 144 termes de chaque poutre sont ajoutés, **nuls compris**, poutre après poutre,
+/// `(ddl[i], ddl[j], K_e[i][j])` pour `i` puis `j` croissants, avec `ddl = [6a, …, 6a + 5, 6b, …, 6b + 5]`. Le motif de
+/// la matrice ne dépend donc pas de la direction des poutres : dans son triangle inférieur, 21 termes par nœud qui porte
+/// une poutre et 36 par poutre. Les termes s'ajoutent à leur place ([`MatriceCreuse::depuis_blocs`]) : leur liste, plus
+/// lourde que la matrice, n'est jamais gardée, pour la mémoire de la page.
 ///
 /// # Errors
 ///
@@ -228,18 +229,33 @@ pub fn matrice_de_raideur(noeuds: &[Noeud3d], poutres: &[Poutre3d]) -> Result<Ma
     if noeuds.iter().any(|n| !(n.x.is_finite() && n.y.is_finite() && n.z.is_finite())) {
         return Err(ErreurPoutres3d::DonneeInvalide("nœud : coordonnée non finie"));
     }
-    let mut termes = Vec::with_capacity(144 * poutres.len());
+    // Le motif : un nœud qui porte une poutre a son propre bloc et celui de chaque nœud qu'une poutre lui joint.
+    let mut voisins: Vec<Vec<usize>> = vec![Vec::new(); noeuds.len()];
     for p in poutres {
-        let (_, _, k, ddl) = poutre_calculee(noeuds, p)?;
-        for i in 0..12 {
-            for j in 0..12 {
-                termes.push((ddl[i], ddl[j], k[i][j]));
+        poutre_calculee(noeuds, p)?;
+        voisins[p.a].extend([p.a, p.b]);
+        voisins[p.b].extend([p.a, p.b]);
+    }
+    for liste in &mut voisins {
+        liste.sort_unstable();
+        liste.dedup();
+    }
+    let mut refus = Ok(());
+    let matrice = MatriceCreuse::depuis_blocs(6, &voisins, |ajouter| {
+        for p in poutres {
+            match poutre_calculee(noeuds, p) {
+                Ok((_, _, k, ddl)) => {
+                    for i in 0..12 {
+                        for j in 0..12 {
+                            ajouter(ddl[i] / 6, ddl[j] / 6, ddl[i] % 6, ddl[j] % 6, k[i][j]);
+                        }
+                    }
+                }
+                Err(erreur) => refus = Err(erreur),
             }
         }
-    }
-    // Les six inconnues du nœud `i` sont rattachées au nœud `i`.
-    let noeud_de = (0..6 * noeuds.len()).map(|ddl| ddl / 6).collect();
-    Ok(MatriceCreuse::depuis_termes(6 * noeuds.len(), &termes).avec_noeuds(noeud_de))
+    });
+    refus.map(|()| matrice)
 }
 
 /// La poutre prête à servir, après contrôle de ses raideurs : sa longueur, sa direction, sa matrice 12 × 12 et ses douze
