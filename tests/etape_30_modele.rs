@@ -34,7 +34,7 @@ fn la_section_de_modele_md_dit_les_choix_les_statuts_les_mesures_et_les_limites(
         "colonie-piece",
         "mesure_ecrasement",
         "N/m",
-        "8,288874017",
+        "28,252724483",
     ] {
         assert!(section.contains(mot), "la section de l'étape 30 ne dit pas « {mot} »");
     }

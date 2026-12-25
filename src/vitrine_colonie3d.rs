@@ -36,11 +36,10 @@
 //! | 7      | `scenarios/colonie-coquille.txt`   | 27, les formes : une brique creuse                |
 //! | 8      | `scenarios/colonie-labyrinthe.txt` | 27, les formes : un labyrinthe                    |
 //! | 9      | `scenarios/colonie-piece.txt`      | 30, la pièce écrasée                              |
-//! | 10     | `scenarios/colonie-piece-77.txt`   | 33, la pièce choisie pour sa raideur (variante 77) |
+//! | 10     | `scenarios/colonie-piece-9850.txt` | 33 puis 36, la pièce choisie pour sa raideur      |
 //!
-//! La scène 10 est la variante 77 de la recherche de l'étape 32 (`references/recherche-piece.txt`), son texte tel que
-//! la recherche l'écrit ; la scène 9 en est la variante 0. Le classement de la recherche se lit par
-//! [`crate::vitrine_recherche`].
+//! La scène 10 est la variante 9850 d'une recherche de 24 000 pièces (`references/choix-piece.txt`), son texte tel que la
+//! recherche l'écrit ; la scène 9 en est la variante 0. De l'étape 33 à l'étape 36, la scène 10 était la variante 77.
 //!
 //! Ces numéros sont fixes : la page et les tests les emploient. Avant tout choix, la scène est la 0. Choisir n'agit
 //! pas sur la colonie en cours : le choix ne vaut que pour le **prochain** [`mycelium_colonie_demarrer`], et il tient
@@ -109,10 +108,10 @@
 //! relève le lieu en avançant pas par pas ([`Colonie3d::avancer_n`] est la même chose que `n` appels à
 //! [`Colonie3d::avancer`]). Après chaque pas, chaque segment laissé pendant ce pas, dans l'ordre des segments, dont
 //! l'apex est devenu inactif, donne une soudure à son arrivée `(x1, y1, z1)`. La règle est exacte : un apex laisse au
-//! plus un segment par pas ; il n'en laisse aucun quand il s'arrête contre un obstacle (étape 8) ; après son segment,
-//! seule l'anastomose (étape 10) peut le rendre inactif, et une pointe née pendant le pas n'agit qu'au suivant. Il y a
-//! donc toujours autant de soudures que [`Colonie3d::nb_anastomoses`], dans l'ordre où elles sont arrivées (par pas,
-//! puis par identifiant d'apex).
+//! plus un segment par pas ; il n'en laisse aucun quand il s'arrête contre un obstacle ou contre le bord du cube (étape
+//! 8) ; après son segment, seule l'anastomose (étape 10) peut le rendre inactif, et une pointe née pendant le pas n'agit
+//! qu'au suivant. Il y a donc toujours autant de soudures que [`Colonie3d::nb_anastomoses`], dans l'ordre où elles sont
+//! arrivées (par pas, puis par identifiant d'apex).
 //!
 //! # Avant tout démarrage
 //!
@@ -171,7 +170,7 @@ const SCENARIOS: [&str; 11] = [
     include_str!("../scenarios/colonie-coquille.txt"),
     include_str!("../scenarios/colonie-labyrinthe.txt"),
     include_str!("../scenarios/colonie-piece.txt"),
-    include_str!("../scenarios/colonie-piece-77.txt"),
+    include_str!("../scenarios/colonie-piece-9850.txt"),
 ];
 
 /// Le texte embarqué de la scène `numero` (de 0 à 10), tel que le fichier de `scenarios/` l'écrit (avant

@@ -21,14 +21,14 @@ use std::path::Path;
 
 /// Les trois lignes de sélection attendues, dans l'ordre de `Critere::TOUS`.
 const SELECTIONS: [&str; 3] = [
-    "selection raideur 101 48 141 215 77",
-    "selection raideur-par-poids 2 123 180 95 3",
-    "selection remplissage 180 123 2 237 239",
+    "selection raideur 43 195 101 49 125",
+    "selection raideur-par-poids 123 2 18 239 95",
+    "selection remplissage 18 123 180 2 239",
 ];
 
 /// Les numéros des variantes mesurées sur les graines neuves 101 à 140 : la 0 et les trois sélections, triés et
 /// sans doublon.
-const CHOISIES: [usize; 13] = [0, 2, 3, 48, 77, 95, 101, 123, 141, 180, 215, 237, 239];
+const CHOISIES: [usize; 12] = [0, 2, 18, 43, 49, 95, 101, 123, 125, 180, 195, 239];
 
 /// Les lignes du fichier rangées en cinq parties, dans cet ordre et sans retour en arrière : l'en-tête, les variantes,
 /// les mesures de la recherche, les sélections, les mesures neuves. Toute ligne hors de sa place fait échouer le test
@@ -118,11 +118,11 @@ fn le_fichier_a_ses_cinq_parties() {
     assert!(texte.ends_with('\n'), "le fichier finit par un saut de ligne");
     assert!(!texte.contains('\r'), "le fichier ne contient pas de retour chariot");
     assert!(!texte.contains("\n\n"), "le fichier ne contient pas de ligne vide");
-    assert_eq!(texte.lines().count(), 2220, "le fichier a 2220 lignes");
+    assert_eq!(texte.lines().count(), 2180, "le fichier a 2180 lignes");
 
     let rangees = parties();
     let tailles = [rangees[0].len(), rangees[1].len(), rangees[2].len(), rangees[3].len(), rangees[4].len()];
-    assert_eq!(tailles, [10, 241, 1446, 3, 520], "les tailles des cinq parties");
+    assert_eq!(tailles, [10, 241, 1446, 3, 480], "les tailles des cinq parties");
 
     assert!(
         rangees[0][0].starts_with("# La recherche de la pièce écrasée (étape 32, marche 5)"),
@@ -226,12 +226,12 @@ fn chaque_mesure_se_relit_une_fois_dans_l_ordre() {
     }
 
     let total = recherche.len() + neuves.len();
-    assert_eq!(total, 1966, "les mesures des deux parties : {total}");
+    assert_eq!(total, 1926, "les mesures des deux parties : {total}");
     let mut comptes = [0usize; 6];
     for (_, m) in recherche.iter().chain(neuves.iter()) {
         comptes[m.issue as usize] += 1;
     }
-    assert_eq!(comptes, [0, 1610, 356, 0, 0, 0], "les comptes des issues 0 à 5 sur les 1966 mesures");
+    assert_eq!(comptes, [0, 1926, 0, 0, 0, 0], "les comptes des issues 0 à 5 sur les 1926 mesures");
 }
 
 #[test]

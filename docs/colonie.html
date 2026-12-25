@@ -362,10 +362,11 @@
 
   .comparaison th, .tableau th { font-weight: 500; color: var(--encre-douce); }
   .comparaison td, .tableau td { color: var(--mesure); }
-  .tableau tr.montree td { color: var(--accent); }
-  .tableau th:nth-child(3), .tableau td:nth-child(3) { min-width: 14rem; }
+  .tableau tr.montree th, .tableau tr.montree td { color: var(--accent); }
   .defile { overflow-x: auto; margin-top: 0.6rem; }
-  .classement { margin-top: clamp(1rem, 2.5vw, 1.75rem); }
+  .choix { margin-top: clamp(1rem, 2.5vw, 1.75rem); }
+  .choix .note { max-width: 78ch; }
+  .choix a { color: var(--accent); }
 </style>
 </head>
 <body>
@@ -388,7 +389,7 @@
       <p class="etat" id="etat" role="status">Chargement du moteur…</p>
       <div class="legende">
         <span id="legende-temps"><i class="rampe"></i>du premier pas au dernier pas de la scène</span>
-        <span id="legende-cote" hidden>à gauche, la pièce choisie ; à droite, la pièce ordinaire</span>
+        <span id="legende-cote" hidden>à gauche, la pièce choisie (la 9850) ; à droite, la pièce ordinaire</span>
         <span id="legende-goutte" hidden><i class="pastille"></i>la case d'une goutte</span>
         <span id="legende-mur" hidden><i class="pave"></i>le mur</span>
         <span id="legende-soudure" hidden><i class="soudure"></i>une soudure (anastomose)</span>
@@ -456,21 +457,22 @@
           ce n'est pas celle d'un vrai champignon, et aucune raideur de colonie n'est publiée à cette échelle (une
           colonie seule, poussée d'une spore) ; des mousses et des films de mycélium pur, de quelques centimètres,
           ont des modules publiés (Islam et coll. 2017 ; Appels et coll. 2020). Les ponts d'anastomose
-          (une poutre à chaque soudure, sauf les plus courtes, fondues ; un choix du banc) comptent beaucoup : selon
-          la colonie, ils multiplient la raideur par 2 à 32, par <output id="facteur-ponts">—</output> en médiane sur
-          le nuage. En N/m, une case vaut 7 µm, un choix aussi.</p>
+          (une poutre à chaque soudure, sauf les plus courtes, fondues ; un choix du banc) comptent beaucoup : dans les
+          40 colonies du nuage, ils multiplient la raideur par 4 à 47, par <output id="facteur-ponts">—</output> en
+          médiane. En N/m, une case vaut 7 µm, un choix aussi.</p>
       </section>
 
       <section class="bloc" id="bloc-choisie" hidden>
         <h2>La pièce choisie</h2>
         <p class="description">Les deux pièces poussent avec la même graine, pas pour pas. Quand la pièce choisie
           touche ses deux plaques, écrasez-les : la plaque du bas tient chaque pièce, celle du haut descend d'une case,
-          et le moteur calcule leurs deux raideurs, l'une après l'autre, dans un fil à part.</p>
+          et le moteur calcule leurs deux raideurs, l'une après l'autre, dans un fil à part. Il faut 4 à 6 secondes sur
+          le PC des essais, avec Edge ; un téléphone peut être plus lent.</p>
         <button class="principal" id="ecraser-deux" type="button" disabled>Écraser les deux</button>
         <p class="etat" id="etat-choisie" role="status">La pièce choisie ne touche pas encore ses deux plaques.</p>
         <table class="comparaison">
           <thead>
-            <tr><th scope="col"></th><th scope="col" id="nom-choisie">La choisie</th>
+            <tr><th scope="col"></th><th scope="col">La choisie (la 9850)</th>
               <th scope="col">L'ordinaire</th></tr>
           </thead>
           <tbody>
@@ -515,29 +517,46 @@
     </div>
   </div>
 
-  <section class="bloc classement" id="bloc-classement" hidden>
-    <h2>Le classement de la recherche, pour la raideur</h2>
-    <p class="note">La recherche de l'étape 32 a tiré au hasard 240 variantes de la pièce : le moule, la place de la
-      spore, la nourriture ; le champignon reste celui de la pièce. Elle les a fait pousser chacune avec les graines
-      1 à 6 et les a rangées par la médiane de leur raideur. Les cinq premières et la pièce ordinaire ont été rejouées
-      avec 40 graines neuves (101 à 140), qu'elles n'avaient jamais vues. Les nombres du tableau sont calculés ici,
-      par le moteur, à partir de leurs mesures : la médiane, le nombre de graines où la pièce relie ses deux plaques,
-      et, si l'on tire une colonie de chaque, combien de fois sur 10 elle est plus raide que la pièce ordinaire
-      (deux raideurs nulles comptent pour une demi-fois).</p>
+  <!-- Dans ce bloc, l'espace d'un nombre est insécable (U+00A0) : au bout d'une ligne, il ne se coupe pas. -->
+  <section class="bloc choix" id="bloc-choix" hidden>
+    <h2>Pourquoi cette pièce</h2>
     <div class="defile">
-      <table class="tableau" id="classement" aria-label="Le classement de la recherche pour la raideur"></table>
+      <table class="tableau" id="choix" aria-label="La pièce montrée, celle d'avant et l'ordinaire">
+        <thead>
+          <tr><th scope="col">La pièce</th><th scope="col">Raideur médiane</th>
+            <th scope="col">Échecs, graines 0 à 9 999</th><th scope="col">Échecs sur 300 000 autres graines</th></tr>
+        </thead>
+        <tbody>
+          <tr class="montree"><th scope="row">La 9850, montrée ici</th><td>85,6 µN par case</td><td>0</td><td>4</td></tr>
+          <tr><th scope="row">La 77, montrée avant</th><td>44,5 µN par case</td><td>1</td><td>8</td></tr>
+          <tr><th scope="row">L'ordinaire</th><td>28,0 µN par case</td><td>0</td><td>13</td></tr>
+        </tbody>
+      </table>
     </div>
-    <p class="note" id="choix-classement">Le classement se charge avec le moteur.</p>
-    <p class="note">Ici, « tenir » veut dire relier ses deux plaques, avec chacune des graines neuves de la recherche :
-      une colonie qui ne les relie pas a une raideur nulle, et compte zéro. Ce n'est pas une promesse pour toute
-      graine : avec la graine 150, que la recherche n'a pas essayée, la pièce montrée ne les relie pas.</p>
-    <p class="note">Les cinq premières sont de la même famille : des tubes, avec plus de nourriture que la pièce
-      ordinaire et deux gouttes. Sur les graines neuves, la première du classement ne l'emporte sur aucune des
-      quatre autres plus de 3 fois sur 4 : la recherche trouve une famille, pas une gagnante nette.</p>
-    <p class="note">Ces pièces sont les meilleures de 240 tirages du simulateur, pas d'un vrai matériau : ces
-      raideurs sont celles du réseau
-      simulé, avec les choix du banc (les raideurs d'hyphe, les ponts d'anastomose, des plaques d'une couche) ; le
-      banc ne prédit pas la résistance d'un vrai matériau.</p>
+    <p class="note">La raideur médiane : sur 1 000 graines jamais vues pendant le tri, la moitié des colonies sont plus
+      raides, la moitié moins. Échouer, c'est ne pas toucher ses deux plaques au bout des 100 pas : la raideur est alors
+      nulle. La 9850 n'a pu être retenue que parce qu'elle n'échoue avec aucune graine de 0 à 9 999 ; les 300 000 autres
+      n'ont servi qu'à la juger.</p>
+    <p class="note">Comment elle a été choisie : 24 000 pièces ont été tirées au hasard (le moule, la spore et la
+      nourriture changent, pas le champignon). Un premier tri en a retenu 4 800, écrasées puis classées par leur
+      raideur. Les quatre dernières en lice devaient passer, sur des graines jamais vues, des conditions écrites avant de
+      mesurer. La 9850, première du classement, a été jugée d'abord, et les a toutes passées ; les trois autres n'ont
+      donc pas été jugées.</p>
+    <p class="note">Ce qu'elle vaut : sa raideur médiane dépasse celle de la 77 d'au moins 82 %, on en est sûr à 99 % ;
+      la mesure donne environ 92 %. C'est aussi une plus grosse pièce : son filament fait environ 2,3 fois la longueur de
+      celui de la 77. Rapportée à cette longueur, sa raideur est même plus basse que celle de la 77, d'environ 18 % :
+      c'est mesuré, pas prouvé.</p>
+    <p class="note">Elle échoue rarement, mais cela arrive.
+      <a href="colonie.html?scene=10&amp;pas=100&amp;graine=5032440">Avec la graine 5032440</a>, elle n'arriverait en
+      haut qu'au pas 102 : deux pas trop tard. <a href="colonie.html?scene=10&amp;pas=100&amp;graine=244">Avec la
+      graine 244</a>, elle tient de justesse : elle ne touche ses deux plaques qu'au pas 98 sur 100, et sa raideur
+      tombe à 3,11 µN par case ; l'ordinaire est alors la plus raide. Entre 4, 8 et 13 échecs sur 300 000, l'écart est
+      trop petit pour être sûr à 99 % de celle qui échoue le moins.</p>
+    <p class="note">Ce que cela ne dit pas. Une autre des 24 000 est peut-être plus raide : le tri a pu la manquer, et
+      il a écarté exprès les pièces trop grosses pour la page et celles qui échouaient, même une seule fois, de 0 à
+      9 999. La 9850 ne tient pas avec toute graine. Et ces raideurs sont celles du réseau simulé, avec les choix du banc
+      (les raideurs d'hyphe, les ponts d'anastomose, des plaques d'une couche) ; le banc ne prédit pas la résistance d'un
+      vrai matériau.</p>
   </section>
 </main>
 <script type="module" src="colonie.js"></script>
