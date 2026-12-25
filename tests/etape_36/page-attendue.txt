@@ -1,0 +1,35 @@
+# ?scene=10&pas=100&graine=5032440
+pas=100 / 100
+graine=5032440
+blocs=bloc-piece caché, bloc-choisie montré, bloc-choix montré
+cubes=à gauche 8261 filaments, à droite 32383 filaments
+etat=Avec la graine 5032440, la pièce choisie ne touche pas ses deux plaques à la fin de la scène : elle ne tient pas, sa raideur est nulle. [etat] bouton éteint
+fils=0
+# ?scene=10&pas=100&graine=244
+pas=100 / 100
+graine=244
+blocs=bloc-piece caché, bloc-choisie montré, bloc-choix montré
+cubes=à gauche 18739 filaments, à droite 30760 filaments
+etat=Au pas 100, la pièce choisie touche ses deux plaques : vous pouvez écraser les deux. [etat] bouton allumé
+essai=Écrasées au pas 100, avec la graine 244 : la pièce ordinaire est la plus raide. Calculs faits l'un après l'autre, chacun dans un fil à part : la pièce choisie en … s, avec … Mo de mémoire ; la pièce ordinaire en … s, avec … Mo de mémoire (mesurés par la page). [etat]
+choisie=3,11 µN par case | 0,444 N/m | 3 898 / 9 | 13 974 (12 466 nœuds) | 1 502 | 1,49 µN
+ordinaire=18,3 µN par case | 2,61 N/m | 3 060 / 1 516 | 26 007 (23 544 nœuds) | 2 450 | 1,79 µN
+fils=2
+# ?scene=9&pas=100
+pas=100 / 100
+graine=1
+blocs=bloc-piece montré, bloc-choisie caché, bloc-choix caché
+cubes=au milieu 41656 filaments
+etat=Au pas 100, la colonie touche les deux plaques : vous pouvez l'écraser. [etat] bouton allumé
+nuage=Un point par colonie : les graines 1 à 40, écrasées au pas 100. Toutes relient les deux plaques. Leurs densités se ressemblent trop pour en tirer une loi. La droite donne la raideur comme la densité à la puissance 4,44 (R² = 0,37) : elle suit mal les points. Ces essais sont calculés d'avance par le même moteur, et les tests les refont au bit près ; le point cerclé est la colonie écrasée ici. | 13
+essai=Écrasée au pas 100 : la plaque du haut descend d'une case. Calcul fait en … s dans un fil à part, … Mo de mémoire (mesurés par la page). [etat]
+piece=28,3 µN par case |  soit 4,04 N/m | 3 861 / 2 995 | 42 629 (37 799 nœuds) | 4 759 | 2,62 µN |  Son point est celui de la graine 1 du nuage, au bit près.
+fils=1
+# ?scene=9&pas=100&graine=5014372
+pas=100 / 100
+graine=5014372
+blocs=bloc-piece montré, bloc-choisie caché, bloc-choix caché
+cubes=au milieu 8144 filaments
+etat=Avec la graine 5014372, la colonie ne touche pas le plafond à la fin de la scène : elle ne tient pas, sa raideur est nulle. [etat] bouton éteint
+nuage=Un point par colonie : les graines 1 à 40, écrasées au pas 100. Toutes relient les deux plaques. Leurs densités se ressemblent trop pour en tirer une loi. La droite donne la raideur comme la densité à la puissance 4,44 (R² = 0,37) : elle suit mal les points. Ces essais sont calculés d'avance par le même moteur, et les tests les refont au bit près ; le point cerclé est la colonie écrasée ici. | 13
+fils=0
