@@ -3,6 +3,10 @@
 //! tous les segments, puis avec des obstacles), la fonte des poutres trop courtes, l'élagage des branches pendantes et la
 //! chaîne entière de `ecraser` selon l'épaisseur des plaques.
 //!
+//! Depuis l'étape 36, le bord du cube est un mur, et la pièce pousse autrement. Les trois derniers tests ne jugent pas la
+//! scène, mais le calcul : ils gardent la colonie de l'étape 30 (`piece_de_l_etape_30`), et donc leurs nombres, que le
+//! prototype et le juge de l'étape avaient trouvés chacun de son côté.
+//!
 //! Ces tests s'écrivent contre le contrat de `src/ecrasement.rs` : ils ne lisent aucun nombre dans le code. Ils
 //! n'emploient, parmi les fonctions de `f64`, que `+`, `-`, `*`, `/`, `sqrt`, `abs` et `max` (et `to_bits`, pour les
 //! octets de la solution).
@@ -18,7 +22,7 @@ use mycelium_lab::ecrasement::{
 use mycelium_lab::empreinte::sha256_hex;
 
 /// L'empreinte SHA-256 des octets de la solution de la pièce de la graine 1 (le test des bits, plus bas).
-const EMPREINTE_DES_OCTETS: &str = "f6ce7e52d878726527a666d7da0501b0faf56e610895b2385dfc865c79e674a1";
+const EMPREINTE_DES_OCTETS: &str = "9de01f58e83387357ed9d430ad8c130668f193b5b2c5df9d3b4394551a27f41e";
 
 /// Le texte d'un fichier de `scenarios/` ou de `references/`.
 fn lire(dossier: &str, nom: &str) -> String {
@@ -37,6 +41,14 @@ fn colonie_du_texte(texte: &str, graine: u64, pas: u32) -> Colonie3d {
 /// La colonie de `scenarios/colonie-piece.txt` à cette graine, avancée de `pas`.
 fn piece(graine: u64, pas: u32) -> Colonie3d {
     colonie_du_texte(&lire("scenarios", "colonie-piece.txt"), graine, pas)
+}
+
+/// La pièce telle qu'elle poussait à l'étape 30, à cette graine, avancée de `pas` : la même scène à `thigmotropisme 0`, où
+/// une pointe attend au bord du cube au lieu de le longer. C'est la colonie de l'étape 30, segment pour segment.
+fn piece_de_l_etape_30(graine: u64, pas: u32) -> Colonie3d {
+    let texte = lire("scenarios", "colonie-piece.txt");
+    assert_eq!(texte.lines().filter(|ligne| *ligne == "thigmotropisme 35").count(), 1, "la ligne à éteindre");
+    colonie_du_texte(&texte.replace("\nthigmotropisme 35\n", "\nthigmotropisme 0\n"), graine, pas)
 }
 
 /// Les plaques d'une couche chacune dans une boîte de `profondeur` couches.
@@ -79,15 +91,15 @@ fn la_scene_de_la_piece_a_son_empreinte_et_ses_comptes() {
     let duree = c.duree();
     let c = piece(1, duree);
     assert_eq!(c.empreinte(), reference.trim());
-    assert_eq!((c.duree(), c.segments().len(), c.nb_ramifications(), c.nb_anastomoses()), (100, 25548, 3947, 2008));
+    assert_eq!((c.duree(), c.segments().len(), c.nb_ramifications(), c.nb_anastomoses()), (100, 41656, 7228, 5149));
 }
 
 #[test]
 #[cfg_attr(not(feature = "etape-30"), ignore)]
 fn la_piece_de_la_graine_1_a_sa_raideur() {
-    // K à 1e-6 relatif : deux ordres d'élimination s'accordent à 2,9e-9 près (la règle « six chiffres » de la 2D) ; les
-    // bits sont figés par le test suivant. Le plus petit mode mesuré est de 2,45e-9.
-    const ATTENDU: (usize, usize, usize, usize, usize, f64) = (26090, 20805, 1997, 1424, 1925, 8.288874017);
+    // K à 1e-6 relatif : deux ordres d'élimination s'accordent à 3,5e-10 près (la règle « six chiffres » de la 2D) ; les
+    // bits sont figés par le test suivant. Le plus petit mode mesuré est de 6,4e-10.
+    const ATTENDU: (usize, usize, usize, usize, usize, f64) = (40818, 37799, 4759, 3861, 2995, 28.252724483);
     let c = piece(1, 100);
     let e = ecraser(&c, HYPHE, 1, 1.0).expect("la pièce se résout");
     let (entiers, noeuds, ponts, tenus, pousses) =
@@ -202,8 +214,8 @@ fn contacts_par_parcours(c: &Colonie3d) -> Vec<Contact> {
 #[test]
 #[cfg_attr(not(feature = "etape-30"), ignore)]
 fn les_cibles_rejouees_sont_celles_d_un_parcours_de_tous_les_segments() {
-    // Mesuré : 248 et 2 031 contacts.
-    for (graine, pas, nombre) in [(1, 80, 248), (2, 90, 2031)] {
+    // Mesuré : 2 052 et 3 140 contacts.
+    for (graine, pas, nombre) in [(1, 80, 2052), (2, 90, 3140)] {
         let c = piece(graine, pas);
         let attendus = contacts_par_parcours(&c);
         assert_eq!(attendus.len(), nombre, "graine {graine}, pas {pas} : le parcours");
@@ -269,7 +281,7 @@ fn les_contacts_respectent_la_regle_de_l_obstacle() {
 #[test]
 #[cfg_attr(not(feature = "etape-30"), ignore)]
 fn une_colonie_en_volume_se_resout_une_fois_ses_poutres_trop_courtes_fondues() {
-    let c = piece(2, 60);
+    let c = piece_de_l_etape_30(2, 60);
     // Sans fonte, les poutres de 1e-5 case font un mécanisme du réseau.
     let brut = reseau_de(&c, false, 0.0);
     assert_eq!((brut.noeuds.len(), brut.poutres.len()), (3015, 3014));
@@ -293,7 +305,7 @@ fn une_colonie_en_volume_se_resout_une_fois_ses_poutres_trop_courtes_fondues() {
 #[test]
 #[cfg_attr(not(feature = "etape-30"), ignore)]
 fn elaguer_les_branches_pendantes_ne_change_pas_la_raideur_et_releve_le_plus_petit_mode() {
-    let c = piece(2, 80);
+    let c = piece_de_l_etape_30(2, 80);
     let entier = reseau_de(&c, false, COURT);
     let elague = elaguer(&entier).expect("le réseau s'élague");
     assert_eq!((entier.noeuds.len(), elague.noeuds.len()), (17251, 4722));
@@ -317,7 +329,7 @@ fn ecraser_est_la_chaine_et_suit_l_epaisseur() {
     // Épaisseur, nœuds et poutres de l'élagué, ponts, tenus, poussés, K.
     const TABLE: [(u32, usize, usize, usize, usize, usize, f64); 2] =
         [(1, 4155, 4402, 247, 177, 360, 1.265942529), (2, 4945, 5192, 247, 423, 950, 2.165373893)];
-    let c = piece(1, 80);
+    let c = piece_de_l_etape_30(1, 80);
     let liste = contacts(&c);
     assert_eq!(liste.len(), 248);
     for (epaisseur, noeuds, poutres, ponts, tenus, pousses, k) in TABLE {

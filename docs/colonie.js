@@ -24,13 +24,16 @@
 // descend la plaque du haut de la descente de l'essai, chaque nœud de son déplacement calculé. Le nuage raideur contre
 // densité est lu dans le module (`mycelium_nuage_*`) : calculé d'avance par le même code, vérifié par les tests.
 //
-// La pièce choisie (étape 33, la cinquième marche) : la scène 10 est la pièce qu'une recherche a choisie pour sa
-// raideur (la variante 77 de l'étape 32), montrée à côté de la pièce ordinaire (la scène 9). Chaque colonie est un
-// « étage » : un groupe three.js avec tout ce qui la dessine. L'étage principal montre la scène du `<select>` ; le
-// second, la pièce ordinaire, dans une seconde instance du même module compilé (sa propre mémoire, sa propre
-// colonie), poussée avec la même graine, pas pour pas. « Écraser les deux » fait les deux essais l'un après l'autre,
-// chacun dans son fil. Le classement de la recherche est lu dans le module (`mycelium_recherche_*`) : ses bilans et
-// ses supériorités sont calculés par le code de la recherche, à partir d'un extrait de ses mesures.
+// La pièce choisie (étapes 33 et 36, la cinquième marche) : la scène 10 est une pièce choisie dans une recherche pour sa
+// raideur (la variante 9850), montrée à côté de la pièce ordinaire (la scène 9). Chaque colonie est un « étage » : un
+// groupe three.js avec tout ce qui la dessine. L'étage principal montre la scène du `<select>` ; le second, la pièce
+// ordinaire, dans une seconde instance du même module compilé (sa propre mémoire, sa propre colonie), poussée avec la
+// même graine, pas pour pas. « Écraser les deux » fait les deux essais l'un après l'autre, chacun dans son fil. Pourquoi
+// cette pièce, et combien de fois elle échoue : le bloc `bloc-choix` de colonie.html le dit, et les tests refont chacun
+// de ses nombres depuis `references/choix-piece.txt`.
+//
+// Le bord du cube est un mur (étape 36) : dans les scènes qui ont un thigmotropisme, une pointe qui le touche le longe,
+// ou s'y arrête et se partage.
 
 import * as THREE from "./bibliotheques/three/three.module.min.js";
 
@@ -45,9 +48,10 @@ const DESCRIPTIONS = [
     "côté où il y a plus de nourriture (le chimiotropisme). La colonie file vers la goutte et s'y nourrit : avec la " +
     "graine 1, elle laisse quatre fois plus de filaments que sans.",
   "Un mur de deux cases d'épaisseur coupe le cube, percé en son centre d'une fenêtre de 4 × 4 cases. La spore est " +
-    "d'un côté, une goutte de l'autre, qui ne diffuse que par la fenêtre. Une pointe qui touche le mur sous moins de " +
-    "35 degrés le longe ; plus de face, elle s'arrête et jusqu'à deux pointes repartent le long du mur. Le passage " +
-    "dépend beaucoup de la graine : avec la 1, 7 % des filaments finissent de l'autre côté ; avec la 3, aucun.",
+    "d'un côté, une goutte de l'autre, qui ne diffuse que par la fenêtre. Une pointe qui touche le mur, ou le bord du " +
+    "cube, sous moins de 35 degrés le longe ; plus de face, elle s'arrête et jusqu'à deux pointes repartent le long. " +
+    "Le passage dépend beaucoup de la graine : avec la 1, 19 % des filaments finissent de l'autre côté ; avec la 38, " +
+    "aucun.",
   "La nourriture partout, et une règle de plus : une pointe qui arrive à une demi-case au plus d'un filament laissé " +
     "par une autre pointe il y a 10 pas ou plus s'y soude et cesse de pousser (l'anastomose). En volume, deux " +
     "filaments se croisent rarement : avec la graine 1, la première soudure vient au pas 43 sur 50.",
@@ -62,14 +66,15 @@ const DESCRIPTIONS = [
     "cube de 16 cases de côté. La spore est dans la première chambre, une goutte de nourriture dans la dernière, " +
     "que les pointes sentent : avec la graine 1, la colonie atteint la dernière chambre au pas 70.",
   "Une pièce : la colonie pousse dans un cube de 16 cases de côté depuis une spore posée au plancher, et ses " +
-    "filaments se soudent. Une plaque couvre le plancher, une autre le plafond ; avec la graine 1, la colonie " +
-    "touche le plafond au pas 66. Écrasez-la dès lors, ou à la fin : le bloc « La pièce écrasée » donne sa raideur.",
-  "Deux pièces côte à côte, poussées avec la même graine. À gauche, celle qui a été choisie dans une recherche " +
-    "pour sa raideur : un petit tube de 5 × 9 cases, ouvert sur les deux plaques, avec 1,74 fois la nourriture de " +
-    "la pièce ordinaire et deux gouttes ; avec la graine 1, elle touche ses deux plaques au pas 37. À droite, la " +
-    "pièce ordinaire, celle de la " +
-    "scène précédente. Écrasez-les : le bloc « La pièce choisie » compare leurs raideurs, et le classement de la " +
-    "recherche est plus bas dans la page.",
+    "filaments se soudent. Le bord du cube est un mur : une pointe qui le touche le longe, ou s'arrête et se " +
+    "partage. Une plaque couvre le plancher, une autre le plafond ; avec la graine 1, la colonie touche le plafond " +
+    "au pas 65. Écrasez-la dès lors, ou à la fin : le bloc « La pièce écrasée » donne sa raideur.",
+  "Deux pièces côte à côte, poussées avec la même graine. À gauche, la 9850, choisie dans une recherche pour sa " +
+    "raideur : une boîte fermée et creuse de 14 × 16 cases, haute de 16, aux parois de 2 cases. Le champignon pousse " +
+    "dans l'épaisseur des parois, pas dans le creux. Chaque case y a 1,94 fois la nourriture de l'ordinaire, et deux " +
+    "gouttes s'y ajoutent ; avec la graine 1, elle touche ses deux plaques au pas 59. À droite, la pièce ordinaire, " +
+    "celle de la scène précédente. Écrasez-les : le bloc « La pièce choisie » compare leurs raideurs. Plus bas, la " +
+    "page dit pourquoi cette pièce, et combien de fois elle échoue.",
 ];
 
 // Les scènes dont les obstacles viennent d'un moule (une ligne `moule` du scénario) : leur moule se dessine par sa
@@ -93,14 +98,14 @@ const REFERENCES = [
   "2dc3370c51912df291e0f96fbd9dadc7a5b2d04719d6a51f909c768ebf935440",
   "4d9a09776ecd70f555878e4284e7e7431bbccde24a1ec104ec54657cd4555e51",
   "1c09aab224ddb44605c0bb297ea200d337f217d35a2e90e54c94cae24aee6cc4",
-  "2cdee7029ee7d132ebbac4dad5a495f93110e1f5f663625c6846e5d48fbbca80",
+  "48b6b836a2fa5418e4642bc847a9c297671dfbf0f7ce53f287e534e74299068a",
   "eea0dcebb30da120d56dbb18fa2fda4d3cd412d3d9a17c6f8cf67bfa04f72f09",
   "f9e4d0d2375ff8799794cb48d98fc8b5d42dfab78afced65d9e5392ed063a7ad",
   "b70ef3b46813057f3e9fc647cef2397c1d2b709878f85327ec38b78090b3e55b",
   "36e4488ae709728b7cec8b0abd2a774cea667481f1da82008e976334ac683b9a",
   "38a3112219c69761060f93f0de2c721efcbf472f36dc671040b16c094cb06883",
-  "488512247d3a218a13e4b459b7176e7d04196ffeb09ae08d91c05cd0257a553b",
-  "a93a9070b01577c9233e7760a20c2847e1d481a7145b1743c56c18cd1460aa5d",
+  "14cb5005ff5867fb33aa3cf6e759b52f04f6e056b50df688b6f47f536d05de64",
+  "e0188507d135bd37146f8a2e2921b828f3d42befeea24855d06bb24d8b0e2d8e",
 ];
 const GRAINE_DE_REFERENCE = 1;
 const GRAINE_MAX = 4294967295;
@@ -159,11 +164,6 @@ function entier(valeur) {
   return valeur.toLocaleString("fr-FR");
 }
 
-// Une part (de 0 à 1) en « fois sur 10 », à une décimale : le centième le plus proche, divisé par 10.
-function surDix(part) {
-  return (Math.round(100 * part) / 10).toLocaleString("fr-FR");
-}
-
 const etat = document.getElementById("etat");
 const toile = document.getElementById("volume");
 const choixScene = document.getElementById("scene");
@@ -206,11 +206,8 @@ const sortieFacteur = document.getElementById("facteur-ponts");
 const blocChoisie = document.getElementById("bloc-choisie");
 const boutonEcraserDeux = document.getElementById("ecraser-deux");
 const etatChoisie = document.getElementById("etat-choisie");
-const nomChoisie = document.getElementById("nom-choisie");
 const verdictOrdinaire = document.getElementById("verdict-ordinaire");
-const blocClassement = document.getElementById("bloc-classement");
-const tableClassement = document.getElementById("classement");
-const choixClassement = document.getElementById("choix-classement");
+const blocChoix = document.getElementById("bloc-choix");
 // Les sorties de la comparaison : pour chaque mesure, celle de la pièce choisie puis celle de l'ordinaire.
 const COMPARAISON = {
   raideur: [document.getElementById("raideur-choisie"), document.getElementById("raideur-ordinaire")],
@@ -228,8 +225,6 @@ const vue = {
   // Le nuage lu dans le module, une fois, et le point de la colonie écrasée ici (ou null).
   nuage: null,
   pointVif: null,
-  // Le classement de la recherche lu dans le module, une fois.
-  classement: null,
   // Le numéro de la scène en cours.
   numero: 0,
   // Le plus grand côté du cube, sur 32 : la caméra et le brouillard s'éloignent d'autant.
@@ -740,7 +735,7 @@ function raisonDuRefus(d) {
 
 // Le bouton « Écraser les deux » de la scène 10 : la croissance s'arrête, et les deux colonies montrées sont écrasées
 // l'une après l'autre, la choisie puis l'ordinaire, chacune dans son fil : un seul essai à la fois, pour que la
-// mémoire de la page ne monte pas plus haut qu'avec la seule pièce ordinaire.
+// mémoire de la page ne monte pas plus haut qu'avec la plus lourde des deux.
 function ecraserLesDeux() {
   const m = vue.module;
   if (!m || !vue.compile || enCalcul() || m.mycelium_colonie_plaques_touchees() !== 3) return;
@@ -893,7 +888,7 @@ function mettreAJourPiece() {
   const m = vue.module;
   blocPiece.hidden = vue.numero !== SCENE_PIECE;
   blocChoisie.hidden = vue.numero !== SCENE_CHOISIE;
-  blocClassement.hidden = vue.numero !== SCENE_CHOISIE;
+  blocChoix.hidden = vue.numero !== SCENE_CHOISIE;
   if (vue.numero !== SCENE_PIECE && vue.numero !== SCENE_CHOISIE) return;
   const touche = m.mycelium_colonie_plaques_touchees() === 3;
   boutonEcraser.disabled = vue.numero !== SCENE_PIECE || !touche || enCalcul();
@@ -902,7 +897,10 @@ function mettreAJourPiece() {
     if (enCalcul() || principal.donnees || etatPiece.className === "etat refus") return;
     etatPiece.textContent = touche
       ? `Au pas ${m.mycelium_colonie_temps()}, la colonie touche les deux plaques : vous pouvez l'écraser.`
-      : "La colonie ne touche pas encore le plafond : le bouton s'allume quand elle y arrive.";
+      : m.mycelium_colonie_temps() >= m.mycelium_colonie_duree()
+        ? `Avec la graine ${vue.graine}, la colonie ne touche pas le plafond à la fin de la scène : elle ne tient pas, ` +
+          "sa raideur est nulle."
+        : "La colonie ne touche pas encore le plafond : le bouton s'allume quand elle y arrive.";
     return;
   }
   if (enCalcul() || principal.donnees || ordinaire.donnees || etatChoisie.className === "etat refus") return;
@@ -951,9 +949,13 @@ function lireNuage() {
   sortieFacteur.textContent = entier(Math.round(vue.nuage.facteur));
   legendeNuage.textContent =
     `Un point par colonie : les graines ${Math.min(...graines)} à ${Math.max(...graines)}, écrasées au pas ` +
-    `${points[0].pas}. ${points.length} relient les deux plaques ; ${nonReliees} ne les relient pas` +
-    `${refusees > 0 ? `, ${refusees} sont refusées par le calcul` : ""} et n'ont pas de point. La droite : la raideur ` +
-    `monte comme la densité à la puissance ${enFrancais(vue.nuage.pente)} (R² = ${enFrancais(vue.nuage.r2, 2)}). ` +
+    `${points[0].pas}. ` +
+    (ecartees.length === 0
+      ? "Toutes relient les deux plaques. "
+      : `${points.length} relient les deux plaques ; ${nonReliees} ne les relient pas` +
+        `${refusees > 0 ? `, ${refusees} sont refusées par le calcul` : ""} et n'ont pas de point. `) +
+    "Leurs densités se ressemblent trop pour en tirer une loi. La droite donne la raideur comme la densité " +
+    `à la puissance ${enFrancais(vue.nuage.pente)} (R² = ${enFrancais(vue.nuage.r2, 2)}) : elle suit mal les points. ` +
     "Ces essais sont calculés d'avance par le même moteur, et les tests les refont au bit près ; le point cerclé " +
     "est la colonie écrasée ici.";
 }
@@ -1074,144 +1076,6 @@ function dessinerNuage(vif) {
   } else {
     verdictNuage.textContent = "";
   }
-}
-
-// Le classement de la recherche, lu une fois dans le module : une ligne par variante, la meilleure d'abord, avec ses
-// deux bilans de la raideur (graines de la recherche, graines neuves) et sa supériorité sur la pièce ordinaire. Les
-// nombres sont ceux du moteur ; la page ne fait que les écrire.
-function lireClassement() {
-  const m = vue.module;
-  const lignes = [];
-  const n = m.mycelium_recherche_lignes() >>> 0;
-  for (let i = 0; i < n; i++) {
-    const bilan = (partie) => {
-      const [graines, mediane, , , min, , relient, , premiere, derniere] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((k) =>
-        m.mycelium_recherche_bilan(i, partie, k),
-      );
-      return { graines, mediane, min, relient, premiere, derniere };
-    };
-    lignes.push({
-      numero: m.mycelium_recherche_variante(i) >>> 0,
-      piece: [0, 1, 2, 3, 4, 5, 6, 7].map((k) => m.mycelium_recherche_piece(i, k)),
-      recherche: bilan(0),
-      neuves: bilan(1),
-    });
-  }
-  // Les lignes de la pièce choisie (la scène 10) et de la pièce ordinaire (la scène 9) : le module les reconnaît.
-  const ligneChoisie = m.mycelium_recherche_ligne_de_la_scene(SCENE_CHOISIE) >>> 0;
-  const ligneOrdinaire = m.mycelium_recherche_ligne_de_la_scene(SCENE_PIECE) >>> 0;
-  if (lignes[ligneChoisie] === undefined || lignes[ligneOrdinaire] === undefined) {
-    choixClassement.textContent = "Le classement n'a pas pu se lire dans le moteur.";
-    return;
-  }
-  lignes.forEach((ligne, i) => {
-    ligne.batOrdinaire = m.mycelium_recherche_superiorite(i, ligneOrdinaire);
-  });
-  vue.classement = {
-    lignes,
-    ligneChoisie,
-    ligneOrdinaire,
-    premiereBatChoisie: m.mycelium_recherche_superiorite(0, ligneChoisie),
-  };
-  ecrireClassement();
-}
-
-// La pièce d'une variante en mots : son moule, sa nourriture et ses gouttes (les nombres viennent du module).
-function decrirePiece([forme, x0, y0, x1, y1, epaisseur, substrat, gouttes]) {
-  const cotes = () => `${entier(x1 - x0 + 1)} × ${entier(y1 - y0 + 1)} cases`;
-  const moules = {
-    0: () => "tout le cube",
-    1: () => `une colonne de ${cotes()}`,
-    2: () => `une brique creuse de ${cotes()}, paroi de ${entier(epaisseur)}`,
-    3: () => `un tube de ${cotes()}, paroi de ${entier(epaisseur)}`,
-  };
-  const moule = (moules[forme] ?? (() => "un moule inconnu"))();
-  const lesGouttes = gouttes === 0 ? "sans goutte" : gouttes === 1 ? "une goutte" : `${entier(gouttes)} gouttes`;
-  return `${moule} ; nourriture × ${enFrancais(substrat)} ; ${lesGouttes}`;
-}
-
-// Une rangée de tableau : une cellule `balise` (« th » ou « td ») par texte.
-function rangee(textes, balise) {
-  const tr = document.createElement("tr");
-  for (const texte of textes) {
-    const cellule = document.createElement(balise);
-    if (balise === "th") cellule.setAttribute("scope", "col");
-    cellule.textContent = texte;
-    tr.appendChild(cellule);
-  }
-  return tr;
-}
-
-// Le tableau du classement, la phrase du choix, et le nom de la pièce choisie dans la page.
-function ecrireClassement() {
-  const { lignes, ligneChoisie, ligneOrdinaire, premiereBatChoisie } = vue.classement;
-  const c = lignes[ligneChoisie];
-  const p = lignes[0];
-  const [r, n] = [c.recherche, c.neuves];
-  const tete = document.createElement("thead");
-  tete.appendChild(
-    rangee(
-      [
-        "Rang",
-        "Variante",
-        "La pièce : moule ; nourriture ; gouttes",
-        `Raideur médiane, graines ${entier(r.premiere)} à ${entier(r.derniere)}`,
-        `Relie ses plaques, graines ${entier(n.premiere)} à ${entier(n.derniere)}`,
-        `Raideur médiane, graines ${entier(n.premiere)} à ${entier(n.derniere)}`,
-        "Bat l'ordinaire",
-      ],
-      "th",
-    ),
-  );
-  const corps = document.createElement("tbody");
-  lignes.forEach((ligne, i) => {
-    const marque = i === ligneChoisie ? " (montrée)" : i === ligneOrdinaire ? " (l'ordinaire)" : "";
-    const tr = rangee(
-      [
-        i === ligneOrdinaire ? "—" : entier(i + 1),
-        `${entier(ligne.numero)}${marque}`,
-        decrirePiece(ligne.piece),
-        `${enFrancais(ligne.recherche.mediane)} µN par case`,
-        `${entier(ligne.neuves.relient)} fois sur ${entier(ligne.neuves.graines)}`,
-        `${enFrancais(ligne.neuves.mediane)} µN par case`,
-        i === ligneOrdinaire ? "—" : `${surDix(ligne.batOrdinaire)} fois sur 10`,
-      ],
-      "td",
-    );
-    if (i === ligneChoisie) tr.className = "montree";
-    corps.appendChild(tr);
-  });
-  tableClassement.replaceChildren(tete, corps);
-
-  const nom = `la ${entier(c.numero)}`;
-  nomChoisie.textContent = `La choisie (${nom})`;
-  legendeCote.textContent = `à gauche, la pièce choisie (${nom}) ; à droite, la pièce ordinaire`;
-  // Les variantes de la sélection (toutes les lignes sauf l'ordinaire) qui relient leurs plaques avec chaque graine
-  // neuve : la phrase ne dit « la seule » que si c'est vrai des nombres du module.
-  const tiennent = lignes.filter((l, i) => i !== ligneOrdinaire && l.neuves.relient === l.neuves.graines);
-  const phrases = [
-    ligneChoisie === 0
-      ? `La pièce montrée est la ${entier(c.numero)}, la première du classement.`
-      : `La pièce montrée est la ${entier(c.numero)}, ${entier(ligneChoisie + 1)}ᵉ du classement, pas la première.`,
-    tiennent.length === 1 && tiennent[0] === c
-      ? `C'est la seule des ${entier(lignes.length - 1)} qui relie ses deux plaques avec chacune des ` +
-        `${entier(n.graines)} graines neuves, et sa raideur y vaut au moins ${enFrancais(n.min)} µN par case.`
-      : `Elle relie ses deux plaques avec ${entier(n.relient)} des ${entier(n.graines)} graines neuves.`,
-  ];
-  if (ligneChoisie !== 0) {
-    const plus = p.neuves.mediane > n.mediane ? "plus" : "moins";
-    phrases.push(
-      `La ${entier(p.numero)}, la première, est ${plus} raide en médiane sur ces graines ` +
-        `(${enFrancais(p.neuves.mediane)} contre ${enFrancais(n.mediane)} µN par case)` +
-        (p.neuves.relient < p.neuves.graines
-          ? `, mais ne relie ses plaques qu'avec ${entier(p.neuves.relient)} graines sur ${entier(p.neuves.graines)} :` +
-            " avec les autres, sa raideur est nulle."
-          : "."),
-      `Si l'on tire une colonie de chacune, la ${entier(p.numero)} l'emporte ${surDix(premiereBatChoisie)} ` +
-        "fois sur 10.",
-    );
-  }
-  choixClassement.textContent = phrases.join(" ");
 }
 
 // Réserve les tampons de la colonie de l'étage `e` pour `capacite` segments, et ceux des soudures pour `places`
@@ -1595,7 +1459,7 @@ champGraine.addEventListener("change", () => {
 
 // L'adresse peut choisir la scène (de 0 à 10), le pas de départ et la graine : `colonie.html?scene=3&pas=100&graine=1`
 // ouvre la fin de la scène du mur, `colonie.html?scene=9&pas=100` celle de la pièce, prête à écraser, et
-// `colonie.html?scene=10&pas=100&graine=101` les deux pièces de la scène 10 avec la première graine neuve.
+// `colonie.html?scene=10&pas=100&graine=244` les deux pièces de la scène 10 avec une graine où la 9850 tient de justesse.
 const adresse = new URLSearchParams(window.location.search);
 const sceneDemandee = Number(adresse.get("scene"));
 if (
@@ -1629,7 +1493,6 @@ async function charger() {
     // mémoire et sa propre colonie. Elle naît ici, sans rien calculer, et ne sert que dans la scène 10.
     ordinaire.m = (await WebAssembly.instantiate(module, {})).exports;
     lireNuage();
-    lireClassement();
     demarrer(pasDemande);
     requestAnimationFrame(image);
   } catch (erreur) {

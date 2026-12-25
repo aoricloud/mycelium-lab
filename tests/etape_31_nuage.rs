@@ -1,7 +1,7 @@
 //! Étape 31 (M4) : le nuage de la pièce écrasée. Le fichier `references/nuage-piece.txt` est relu ligne par ligne,
 //! chaque ligne étant recalculée sans passer par l'exemple (sauf les tests 1 et 6, qui le comparent), puis la page est
-//! servie par le pont `vitrine_colonie3d` : ses trente-trois points, ses sept colonies écartées, sa droite et le
-//! facteur des ponts.
+//! servie par le pont `vitrine_colonie3d` : ses quarante points, aucune colonie écartée, sa droite et le facteur des
+//! ponts.
 //!
 //! La règle d'une ligne : la colonie de la scène `scenarios/colonie-piece.txt` pour la graine, jouée par
 //! `avancer_n(duree)`, puis `ecraser(&colonie, HYPHE, 1, 1.0)`. Un essai qui a une solution donne
@@ -38,7 +38,7 @@ const SCENE: &str = "scenarios/colonie-piece.txt";
 
 /// La première ligne du fichier, celle de la graine 1 : un point, redit ici pour qu'une valeur changée dans l'exemple
 /// ne passe pas avec le code changé de même.
-const LIGNE_DE_LA_GRAINE_1: &str = "point 1 100 1.5582450837934496 8.288874017047489 20805 0.979273929613754";
+const LIGNE_DE_LA_GRAINE_1: &str = "point 1 100 1.9085320727733233 28.25272448279334 37799 2.5546824412507334";
 
 fn racine() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -258,20 +258,24 @@ fn verifier_les_graines(graines: std::ops::RangeInclusive<u64>) {
 fn l_exemple_ecrit_les_memes_lignes() {
     let lignes = lignes_du_fichier();
     assert_eq!(lignes.len(), 40, "le fichier n'a pas 40 lignes hors commentaires");
-    // La graine 1 est un point, la 5 une colonie écartée, la 18 la colonie la moins dense du nuage.
-    for graine in [1u64, 5, 18] {
+    // La graine 1, la 5 et la 18, comme à l'étape 31 ; la 39, la colonie la moins dense du nuage.
+    for graine in [1u64, 5, 18, 39] {
         let attendue = &lignes[(graine - 1) as usize];
         assert_eq!(exemple::ligne(graine), format!("{attendue}\n"), "graine {graine} : l'exemple diffère du fichier");
     }
+    // Aucune des quarante n'est écartée ; avec la graine 5 014 372, la pièce ne touche pas ses deux plaques.
+    let ecartee = "ecartee 5014372 100 2\n";
+    assert_eq!(exemple::ligne(5_014_372), ecartee, "l'exemple écrit une colonie écartée");
+    assert_eq!(ligne_calculee(5_014_372), ecartee, "la règle du cahier aussi");
 }
 
 #[test]
 #[cfg_attr(not(feature = "etape-31"), ignore)]
 fn le_pont_lit_le_nuage_du_fichier_et_en_tire_la_droite_et_le_facteur() {
     let (points, ecartees) = relire_le_fichier();
-    assert_eq!(points.len(), 33, "le fichier n'a pas 33 points");
-    assert_eq!(ecartees.len(), 7, "le fichier n'a pas 7 colonies écartées");
-    assert_eq!((mycelium_nuage_colonies(), mycelium_nuage_points(), mycelium_nuage_ecartees()), (40, 33, 7));
+    assert_eq!(points.len(), 40, "le fichier n'a pas 40 points");
+    assert_eq!(ecartees.len(), 0, "le fichier a des colonies écartées");
+    assert_eq!((mycelium_nuage_colonies(), mycelium_nuage_points(), mycelium_nuage_ecartees()), (40, 40, 0));
 
     // Chaque champ du pont, au bit du champ lu dans le fichier.
     for (i, point) in points.iter().enumerate() {
@@ -291,19 +295,17 @@ fn le_pont_lit_le_nuage_du_fichier_et_en_tire_la_droite_et_le_facteur() {
         }
     }
 
-    // Les graines écartées, dans l'ordre, toutes par l'issue 2.
-    let graines: Vec<f64> = ecartees.iter().map(|ecartee| ecartee.graine).collect();
-    assert_eq!(graines, [5.0, 9.0, 21.0, 25.0, 34.0, 39.0, 40.0], "les graines écartées ne sont pas celles du fichier");
-    assert!(ecartees.iter().all(|ecartee| ecartee.issue == 2.0), "une colonie écartée n'a pas l'issue 2");
+    // Aucune graine écartée : au-delà de la dernière, la lecture rend `NaN`.
+    assert_eq!(mycelium_nuage_ecartee(0, 0).to_bits(), f64::NAN.to_bits(), "une colonie écartée qui n'existe pas");
 
     // La droite du pont, au bit de `ajuster` sur les points du fichier.
     let paires: Vec<(f64, f64)> = points.iter().map(|point| (point.densite, point.raideur)).collect();
-    let droite: Droite = ajuster(&paires).expect("la droite des 33 points s'ajuste");
+    let droite: Droite = ajuster(&paires).expect("la droite des 40 points s'ajuste");
     for (k, attendu) in [(0u32, droite.pente), (1, droite.ordonnee), (2, droite.r2)] {
         assert_eq!(mycelium_nuage_droite(k).to_bits(), attendu.to_bits(), "droite, champ {k}");
     }
-    assert_eq!(mycelium_nuage_droite(3), 33.0, "la droite compte les 33 points");
-    assert_eq!(droite.points, 33, "la droite compte les 33 points");
+    assert_eq!(mycelium_nuage_droite(3), 40.0, "la droite compte les 40 points");
+    assert_eq!(droite.points, 40, "la droite compte les 40 points");
 
     // Le facteur des ponts, au bit de la médiane écrite à part.
     let mediane = mediane_des_rapports(&points);
@@ -314,10 +316,10 @@ fn le_pont_lit_le_nuage_du_fichier_et_en_tire_la_droite_et_le_facteur() {
     );
 
     // Les nombres figés, à 1e-9.
-    assert!((droite.pente - 2.546221275103947).abs() < 1e-9, "pente {}", droite.pente);
-    assert!((droite.ordonnee - 1.2319676612770654).abs() < 1e-9, "ordonnée {}", droite.ordonnee);
-    assert!((droite.r2 - 0.909159909487475).abs() < 1e-9, "R² {}", droite.r2);
-    assert!((mediane - 13.155866297188142).abs() < 1e-9, "facteur {mediane}");
+    assert!((droite.pente - 4.442680360879946).abs() < 1e-9, "pente {}", droite.pente);
+    assert!((droite.ordonnee - 0.4908068729024433).abs() < 1e-9, "ordonnée {}", droite.ordonnee);
+    assert!((droite.r2 - 0.3708926367792754).abs() < 1e-9, "R² {}", droite.r2);
+    assert!((mediane - 12.623782367911414).abs() < 1e-9, "facteur {mediane}");
     let rapports: Vec<f64> = {
         let mut rapports: Vec<f64> = points
             .iter()
@@ -335,18 +337,18 @@ fn le_pont_lit_le_nuage_du_fichier_et_en_tire_la_droite_et_le_facteur() {
         });
         rapports
     };
-    assert_eq!(rapports.len(), 33, "les rapports des 33 points");
+    assert_eq!(rapports.len(), 40, "les rapports des 40 points");
     let plus_petit = *rapports.first().expect("au moins un rapport");
     let plus_grand = *rapports.last().expect("au moins un rapport");
-    assert!((plus_petit - 1.8819230627637744).abs() < 1e-9, "plus petit rapport {plus_petit}");
-    assert!((plus_grand - 32.00601650861064).abs() < 1e-9, "plus grand rapport {plus_grand}");
+    assert!((plus_petit - 4.492673705494534).abs() < 1e-9, "plus petit rapport {plus_petit}");
+    assert!((plus_grand - 46.63289314255802).abs() < 1e-9, "plus grand rapport {plus_grand}");
 
     // Ce que la page écrit.
-    assert_eq!((droite.pente * 100.0).round(), 255.0, "la page écrit la pente en centièmes");
-    assert_eq!((droite.r2 * 100.0).round(), 91.0, "la page écrit le R² en centièmes");
+    assert_eq!((droite.pente * 100.0).round(), 444.0, "la page écrit la pente en centièmes");
+    assert_eq!((droite.r2 * 100.0).round(), 37.0, "la page écrit le R² en centièmes");
     assert_eq!(mediane.round(), 13.0, "la page écrit le facteur arrondi");
-    assert_eq!(plus_petit.round(), 2.0, "le plus petit rapport arrondi");
-    assert_eq!(plus_grand.round(), 32.0, "le plus grand rapport arrondi");
+    assert_eq!(plus_petit.round(), 4.0, "le plus petit rapport arrondi");
+    assert_eq!(plus_grand.round(), 47.0, "le plus grand rapport arrondi");
 }
 
 #[test]

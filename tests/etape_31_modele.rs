@@ -31,9 +31,9 @@ fn la_section_de_modele_md_dit_la_page_les_statuts_et_les_limites() {
         "calculé",
         "mesuré",
         "aucune raideur de colonie n'est publiée",
-        "pas 66",
-        "2,546",
-        "13,16",
+        "pas 65",
+        "4,443",
+        "12,62",
     ] {
         assert!(section.contains(mot), "la section de l'étape 31 ne dit pas « {mot} »");
     }

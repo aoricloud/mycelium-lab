@@ -15,14 +15,14 @@
 // Il écrit sur la sortie standard des lignes `clé=valeur` ; toute espace insécable y devient une espace, et les durées
 // et les mémoires mesurées par la page y deviennent « … ». Le parcours :
 //
-//   1. la page chargée à `?scene=10&pas=100` (graine 1) : le classement, la phrase du choix, l'état, le bouton ;
+//   1. la page chargée à `?scene=10&pas=100` (graine 1) : la description, l'état, le bouton ;
 //   2. « Écraser les deux », deux fois de suite : un seul fil part ; l'état pendant le premier calcul ; puis les deux
 //      colonnes de la comparaison et l'état de la fin ;
-//   3. « Lecture » (la scène repart du pas 0) : la comparaison s'efface ; la scène jouée jusqu'au pas 36, puis 37 (le
-//      bouton s'allume ; un clic au pas 36 ne lance aucun fil) ; « Écraser les deux » au pas 37 : la pièce ordinaire
+//   3. « Lecture » (la scène repart du pas 0) : la comparaison s'efface ; la scène jouée jusqu'au pas 58, puis 59 (le
+//      bouton s'allume ; un clic au pas 58 ne lance aucun fil) ; « Écraser les deux » au pas 59 : la pièce ordinaire
 //      ne relie pas ses plaques ;
-//   4. « Écraser les deux » de nouveau, et la graine 150 choisie pendant le second calcul : rien du calcul arrêté ne
-//      s'affiche ; la graine 150 jouée jusqu'à la fin : la pièce choisie ne touche pas ses plaques ;
+//   4. « Écraser les deux » de nouveau, et la graine 5032440 choisie pendant le second calcul : rien du calcul arrêté ne
+//      s'affiche ; la graine 5032440 jouée jusqu'à la fin : la pièce choisie ne touche pas ses plaques ;
 //   5. la graine 1 jouée du pas 0 à la fin : les deux empreintes de référence ;
 //   6. la scène 9 : les blocs de la scène 10 sont cachés.
 //
@@ -111,19 +111,6 @@ class Element {
   }
   declencher(type) {
     for (const f of this.ecouteurs[type] ?? []) f({});
-  }
-  // Les rangées d'un tableau : les cellules séparées par « | », et la classe de la rangée entre crochets.
-  rangees() {
-    const sortie = [];
-    const parcourir = (e) => {
-      if (e.balise === "tr") {
-        sortie.push(e.enfants.map((c) => c.textContent).join(" | ") + (e.className ? ` [${e.className}]` : ""));
-      } else {
-        for (const enfant of e.enfants) parcourir(enfant);
-      }
-    };
-    parcourir(this);
-    return sortie;
   }
 }
 
@@ -267,17 +254,11 @@ pomper(3);
 // 1. La page chargée à la fin de la scène 10, graine 1.
 ecrire("charge_pas", texte("pas"));
 ecrire("charge_description", texte("description"));
-ecrire("charge_legende", texte("legende-cote"));
-ecrire("charge_nom", texte("nom-choisie"));
-element("classement")
-  .rangees()
-  .forEach((rangee, i) => ecrire(`classement_${i}`, rangee.replace(/[\u00a0\u202f]/g, " ")));
-ecrire("choix", texte("choix-classement"));
 ecrire("charge_verdict", texte("verdict"));
 ecrire("charge_verdict_ordinaire", texte("verdict-ordinaire"));
 ecrire(
   "charge_caches",
-  ["bloc-piece", "bloc-choisie", "bloc-classement", "legende-cote"].map((id) => `${id} ${element(id).hidden}`).join(", "),
+  ["bloc-piece", "bloc-choisie", "bloc-choix", "legende-cote"].map((id) => `${id} ${element(id).hidden}`).join(", "),
 );
 etats("charge");
 comparaison("charge");
@@ -297,7 +278,7 @@ comparaison("ecrase_fin");
 ecrire("ecrase_scenes_des_fils", scenesDesFils.join(","));
 ecrire("ecrase_efforts_caches", element("legende-efforts").hidden);
 
-// 3. « Lecture » : la scène repart ; le bouton s'allume au pas 37.
+// 3. « Lecture » : la scène repart ; le bouton s'allume au pas 59.
 cliquer("lecture");
 pomper(2);
 ecrire("lecture_pas", texte("pas"));
@@ -306,36 +287,36 @@ comparaison("lecture");
 ecrire("lecture_verdict_ordinaire", texte("verdict-ordinaire"));
 element("vitesse").value = "20";
 element("vitesse").declencher("input");
-await jusqua(() => auPas(36), "le pas 36");
-etats("pas_36");
+await jusqua(() => auPas(58), "le pas 58");
+etats("pas_58");
 // Le bouton est éteint : un clic qui passerait quand même ne lance aucun fil.
 cliquer("ecraser-deux");
-ecrire("pas_36_fils", fils);
-await jusqua(() => auPas(37), "le pas 37");
-etats("pas_37");
+ecrire("pas_58_fils", fils);
+await jusqua(() => auPas(59), "le pas 59");
+etats("pas_59");
 cliquer("ecraser-deux");
-await jusqua(() => !enCalcul(), "les deux essais du pas 37");
-ecrire("pas_37_pas", texte("pas"));
-etats("pas_37_fin");
-comparaison("pas_37_fin");
+await jusqua(() => !enCalcul(), "les deux essais du pas 59");
+ecrire("pas_59_pas", texte("pas"));
+etats("pas_59_fin");
+comparaison("pas_59_fin");
 
-// 4. La graine 150 choisie pendant le second calcul.
+// 4. La graine 5032440 choisie pendant le second calcul.
 cliquer("ecraser-deux");
-await jusqua(() => texte("etat-choisie").includes("(2 sur 2)"), "le second essai du pas 37");
+await jusqua(() => texte("etat-choisie").includes("(2 sur 2)"), "le second essai du pas 59");
 const avant = arretes;
-changer("graine", "150");
+changer("graine", "5032440");
 pomper(2);
-ecrire("graine_150_fils_arretes", arretes - avant);
-ecrire("graine_150_pas", texte("pas"));
-etats("graine_150_depart");
-comparaison("graine_150_depart");
+ecrire("graine_5032440_fils_arretes", arretes - avant);
+ecrire("graine_5032440_pas", texte("pas"));
+etats("graine_5032440_depart");
+comparaison("graine_5032440_depart");
 await attendre(300);
 pomper(2);
-etats("graine_150_plus_tard");
-comparaison("graine_150_plus_tard");
-await jusqua(() => texte("etat").startsWith("Fin de la scène"), "la fin de la graine 150");
-etats("graine_150_fin");
-ecrire("graine_150_verdict_ordinaire", texte("verdict-ordinaire"));
+etats("graine_5032440_plus_tard");
+comparaison("graine_5032440_plus_tard");
+await jusqua(() => texte("etat").startsWith("Fin de la scène"), "la fin de la graine 5032440");
+etats("graine_5032440_fin");
+ecrire("graine_5032440_verdict_ordinaire", texte("verdict-ordinaire"));
 
 // 5. La graine 1 jouée du pas 0 à la fin.
 changer("graine", "1");
@@ -350,7 +331,7 @@ changer("scene", "9");
 pomper(2);
 ecrire(
   "scene_9_caches",
-  ["bloc-piece", "bloc-choisie", "bloc-classement", "legende-cote"].map((id) => `${id} ${element(id).hidden}`).join(", "),
+  ["bloc-piece", "bloc-choisie", "bloc-choix", "legende-cote"].map((id) => `${id} ${element(id).hidden}`).join(", "),
 );
 ecrire("fils", fils);
 ecrire("demandes", demandes);

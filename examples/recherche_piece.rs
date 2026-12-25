@@ -1,9 +1,11 @@
 //! La recherche de variantes de la pièce écrasée (étape 32) : tirer des variantes, les mesurer sur des graines, en faire
-//! le bilan par critère, confirmer les meilleures sur des graines neuves, et dessiner une pièce.
+//! le bilan par critère, confirmer les meilleures sur des graines neuves, compter leurs échecs (étape 36) et dessiner une
+//! pièce.
 //!
 //! ```text
 //! cargo run --release --example recherche_piece -- variantes <graine du tirage> <n>          > variantes.txt
 //! cargo run --release --example recherche_piece -- mesurer <variantes> <première> <dernière> <graine0> <graine1>
+//! cargo run --release --example recherche_piece -- contact <variantes> <première> <dernière> <graine0> <graine1>
 //! cargo run --release --example recherche_piece -- bilan <variantes> <mesures>…
 //! cargo run --release --example recherche_piece -- confirmer <variantes> <mesures de la recherche> <mesures neuves>
 //! cargo run --release --example recherche_piece -- rendre <variantes> <variante> <graine> <png>
@@ -13,6 +15,9 @@
 //!   par [`tirer`] d'un seul [`Alea`] de la graine donnée ; `<ligne>` est [`ligne`], que [`lire`] relit au bit près.
 //! - `mesurer` écrit une ligne [`ligne_de_mesure`] par variante (de la première à la dernière) et par graine (de
 //!   `graine0` à `graine1`), variante par variante, graine par graine.
+//! - `contact` fait pousser les mêmes colonies sans les écraser, et écrit une ligne `tenue <variante> <graine0> <graine1>
+//!   <colonies> <échecs> <graines en échec>…` par variante, celle de `references/choix-piece.txt` : un échec est une graine
+//!   avec laquelle la colonie n'a pas touché ses deux plaques à la fin de la scène.
 //! - `bilan` lit des mesures (l'ordre des fichiers et des lignes n'y fait rien) et écrit, pour chaque critère, le
 //!   classement (les 10 premières, la variante 0 et son rang), le bruit (l'écart entre graines contre l'écart entre
 //!   variantes), les familles (forme, gouttes, spore au plancher) et une ligne `selection <critère> <5 variantes>` ; puis
@@ -33,7 +38,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use mycelium_lab::alea::Alea;
-use mycelium_lab::ecrasement::{self, HYPHE};
+use mycelium_lab::ecrasement::{self, HYPHE, Plaque, Plaques};
 use mycelium_lab::image::ecrire_png;
 use mycelium_lab::nuage3d::Cavite3d;
 use mycelium_lab::recherche::{
@@ -53,10 +58,12 @@ fn main() {
     let resultat = match mots.as_slice() {
         ["variantes", graine, n] => variantes(graine, n),
         ["mesurer", fichier, premiere, derniere, g0, g1] => mesurer_tranche(fichier, premiere, derniere, g0, g1),
+        ["contact", fichier, premiere, derniere, g0, g1] => contact_tranche(fichier, premiere, derniere, g0, g1),
         ["bilan", fichier, mesures @ ..] if !mesures.is_empty() => bilan_de_la_recherche(fichier, mesures),
         ["confirmer", fichier, recherche, neuves] => confirmer(fichier, recherche, neuves),
         ["rendre", fichier, variante, graine, png] => rendre(fichier, variante, graine, png),
         _ => Err("usage : variantes <graine> <n> | mesurer <variantes> <première> <dernière> <graine0> <graine1> | \
+                  contact <variantes> <première> <dernière> <graine0> <graine1> | \
                   bilan <variantes> <mesures>… | confirmer <variantes> <recherche> <neuves> | \
                   rendre <variantes> <variante> <graine> <png>"
             .to_string()),
@@ -133,6 +140,58 @@ fn mesurer_tranche(fichier: &str, premiere: &str, derniere: &str, g0: &str, g1: 
             let m = mesurer(v, graine).map_err(|e| format!("variante {numero}, graine {graine} : {e:?}"))?;
             println!("{}", ligne_de_mesure(numero, &m));
         }
+    }
+    Ok(())
+}
+
+/// Vrai si la colonie de cette variante, pour cette graine, touche ses deux plaques, à sa durée au plus tard : la règle du
+/// premier contact de [`mesurer`], sans l'essai. Elle s'arrête au premier contact.
+pub fn touche_ses_plaques(v: &Variante, graine: u64) -> Result<bool, String> {
+    let mut colonie = colonie(v, graine).map_err(|e| format!("graine {graine} : {e:?}"))?;
+    let duree = colonie.duree();
+    let plaques = Plaques { profondeur: colonie.scenario().profondeur, epaisseur: EPAISSEUR };
+    let (mut bas, mut haut, mut lus) = (false, false, 0usize);
+    loop {
+        for segment in &colonie.segments()[lus..] {
+            for z in [segment.z0, segment.z1] {
+                match plaques.plaque(z) {
+                    Plaque::Bas => bas = true,
+                    Plaque::Haut => haut = true,
+                    Plaque::Aucune => {}
+                }
+            }
+        }
+        lus = colonie.segments().len();
+        if bas && haut {
+            return Ok(true);
+        }
+        if colonie.temps() >= duree {
+            return Ok(false);
+        }
+        colonie.avancer();
+    }
+}
+
+/// La ligne `tenue` d'une variante sur les graines de `g0` à `g1` (voir la doc du fichier).
+pub fn ligne_de_contact(numero: usize, v: &Variante, g0: u64, g1: u64) -> Result<String, String> {
+    let mut echecs = Vec::new();
+    for graine in g0..=g1 {
+        if !touche_ses_plaques(v, graine).map_err(|e| format!("variante {numero}, {e}"))? {
+            echecs.push(graine);
+        }
+    }
+    let liste: String = echecs.iter().map(|graine| format!(" {graine}")).collect();
+    Ok(format!("tenue {numero} {g0} {g1} {} {}{liste}", (g0..=g1).count(), echecs.len()))
+}
+
+/// Écrit une ligne `tenue` par variante de `premiere` à `derniere`, sur les graines de `g0` à `g1`.
+fn contact_tranche(fichier: &str, premiere: &str, derniere: &str, g0: &str, g1: &str) -> Result<(), String> {
+    let variantes = lire_variantes(fichier)?;
+    let (premiere, derniere): (usize, usize) = (nombre(premiere, "première")?, nombre(derniere, "dernière")?);
+    let (g0, g1): (u64, u64) = (nombre(g0, "graine0")?, nombre(g1, "graine1")?);
+    for numero in premiere..=derniere {
+        let v = variantes.get(&numero).ok_or(format!("pas de variante {numero}"))?;
+        println!("{}", ligne_de_contact(numero, v, g0, g1)?);
     }
     Ok(())
 }

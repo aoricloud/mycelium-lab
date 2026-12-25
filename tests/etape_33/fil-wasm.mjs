@@ -5,7 +5,7 @@
 //
 // Le script lit le texte du fil et l'exécute avec un faux `self` : c'est le code du fil lui-même. Comme la page, il lui
 // envoie le module déjà compilé, une scène, une graine, le pas 100 et l'empreinte de la colonie lue dans une autre
-// instance du module ; pour chaque graine (1, puis 102, où la pièce ordinaire ne relie pas ses plaques), la pièce
+// instance du module ; pour chaque graine (244, puis 5014372, où la pièce ordinaire ne relie pas ses plaques), la pièce
 // choisie (la scène 10) puis la pièce ordinaire (la scène 9), l'une après l'autre. Il écrit sur la sortie standard, une
 // par ligne, `clé=valeur` :
 //
@@ -60,7 +60,7 @@ function empreinte(scene, graine, pas) {
 }
 
 const lignes = [];
-for (const graine of [1, 102]) {
+for (const graine of [244, 5014372]) {
   for (const scene of [10, 9]) {
     const avant = messages.length;
     await faux.onmessage({ data: { module: compile, scene, graine, pas: 100, empreinte: empreinte(scene, graine, 100) } });
