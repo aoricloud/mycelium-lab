@@ -703,9 +703,10 @@ fn lire_nuage_natif() -> NuageNatif {
             _ => panic!("{numero} : ligne « {ligne} » inconnue"),
         }
     }
-    // Un fichier vidé ne passerait pas sans rien vérifier : ses deux sortes de lignes doivent être là.
+    // Un fichier vidé ne passerait pas sans rien vérifier : ses quarante colonies doivent être là. Depuis l'étape 36, aucune
+    // n'est écartée.
     assert!(!points.is_empty(), "le nuage n'a aucun point");
-    assert!(!ecartees.is_empty(), "le nuage n'a aucune colonie écartée");
+    assert_eq!(points.len() + ecartees.len(), 40, "le nuage n'a pas ses quarante colonies");
 
     let paires: Vec<(f64, f64)> = points.iter().map(|point| (point.densite, point.raideur)).collect();
     let droite = ajuster(&paires).ok();

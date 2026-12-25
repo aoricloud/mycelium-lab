@@ -1,0 +1,17 @@
+# La pièce choisie dans une recherche pour sa raideur (étape 36) : la variante 9850 des 24 000 que recherche::tirer tire de
+# la graine 2026 (references/choix-piece.txt), écrite telle que recherche::texte l'écrit. Elle ne change de la pièce
+# (colonie-piece) que le moule, la spore et la nourriture : une boîte fermée et creuse de 14 × 16 cases, haute de 16, aux
+# parois de 2 cases, où la colonie pousse dans l'épaisseur des parois ; 1,94 fois la nourriture de la pièce dans chaque
+# case, et deux gouttes de 300 et de 750 ; la spore au plancher. Le reste est celui de la pièce : le cube de 16 cases, la
+# croissance, le couplage, le thigmotropisme, l'anastomose et les 100 pas.
+cube 16 16 16
+substrat 1.94 0.15
+moule coquille 0 0 0 13 15 15 2
+nourriture 0 1 4 300
+nourriture 7 1 9 750
+spore 4 6 0
+croissance 0.4 6 35 20
+couplage 0.1 0.5
+thigmotropisme 35
+anastomose 0.5 10
+duree 100

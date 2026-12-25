@@ -337,7 +337,8 @@ fn main() {
         }
         Some("divers") => {
             // Les graines qui s'arrêtent : pointes actives, anastomoses, segments au pas donné ; et la scène sans sa ligne
-            // `thigmotropisme` (sans obstacle, elle ne doit rien changer à la croissance).
+            // `thigmotropisme` : les mêmes segments tant qu'aucune pointe n'a touché le bord du cube, qui est un mur depuis
+            // l'étape 36 (avant, cette ligne ne changeait rien à la croissance, faute d'obstacle).
             let (g0, g1, pas) = lire_pas(&mots[1..]);
             let sans: String =
                 SCENE.lines().filter(|l| !l.starts_with("thigmotropisme")).map(|l| format!("{l}\n")).collect();

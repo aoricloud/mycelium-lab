@@ -55,7 +55,7 @@ const PHRASES_DE_LA_PAGE: [&str; 5] = [
 /// Les deux phrases que la retouche T2 pose sur les ponts d'anastomose : elles sont dans la page posée.
 const PHRASES_T2: [&str; 2] = [
     "(une poutre à chaque soudure, sauf les plus courtes, fondues ; un choix du banc) comptent beaucoup",
-    "ils multiplient la raideur par 2 à 32, par <output id=\"facteur-ponts\">—</output> en médiane sur le nuage",
+    "dans les 40 colonies du nuage, ils multiplient la raideur par 4 à 47, par <output id=\"facteur-ponts\">—</output> en médiane",
 ];
 
 /// Les nombres que la page lit dans le module, écrits tels quels dans le code de `colonie.js`.
@@ -72,7 +72,8 @@ const LECTURES_DANS_LE_MODULE: [&str; 9] = [
 ];
 
 /// Les valeurs du prototype que la page ne doit plus écrire en dur : elles viennent du module.
-const VALEURS_INTERDITES: [&str; 6] = ["33 relient", "2,55", "0,91", "8,29", "1,18", "13 environ"];
+const VALEURS_INTERDITES: [&str; 11] =
+    ["33 relient", "40 relient", "2,55", "4,44", "0,91", "0,37", "8,29", "28,3", "1,18", "4,04", "13 environ"];
 
 /// Les retouches R2 et R4 : reprendre la croissance oublie la pièce, et le fil a un délai de garde.
 const RETOUCHES_R2_R4: [&str; 2] = ["vue.numero === SCENE_PIECE) oublierPiece();", "const GARDE = 60;"];
@@ -428,7 +429,7 @@ fn la_page_a_le_bouton_la_raideur_et_le_nuage() {
 }
 
 /// 3. `colonie.html`, sans blancs, dit ce que le chiffre est et n'est pas ; le code de `colonie.js`, sans blancs,
-///    dit quand la colonie touche le plafond au pas 66.
+///    dit quand la colonie touche le plafond au pas 65.
 #[test]
 #[cfg_attr(not(feature = "etape-31"), ignore)]
 fn la_page_dit_ce_que_le_chiffre_est_et_n_est_pas() {
@@ -442,8 +443,8 @@ fn la_page_dit_ce_que_le_chiffre_est_et_n_est_pas() {
 
     let code = sans_blancs(&lire_le_code_de_colonie_js());
     assert!(
-        code.contains("avec la graine 1, la colonie \" + \"touche le plafond au pas 66"),
-        "colonie.js ne dit pas que la colonie touche le plafond au pas 66"
+        code.contains("avec la graine 1, la colonie touche le plafond \" + \"au pas 65"),
+        "colonie.js ne dit pas que la colonie touche le plafond au pas 65"
     );
 }
 

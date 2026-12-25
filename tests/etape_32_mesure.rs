@@ -132,7 +132,7 @@ fn la_variante_0_redonne_la_piece_au_bit_pres() {
 
     let nuage =
         std::fs::read_to_string(racine.join("references/nuage-piece.txt")).expect("le nuage de la pièce se lit");
-    let cas = [(1u64, 66u32), (18, 89)];
+    let cas = [(1u64, 65u32), (18, 55)];
     assert_eq!(cas.len(), 2, "deux graines du nuage sont relues");
     for (graine, contact) in cas {
         let prefixe = format!("point {graine} 100 ");
@@ -162,11 +162,13 @@ fn la_variante_0_redonne_la_piece_au_bit_pres() {
         );
     }
 
-    assert!(nuage.lines().any(|l| l.trim() == "ecartee 5 100 2"), "le nuage porte la ligne « ecartee 5 100 2 »");
-    let m5 = mesurer(&v0, 5).unwrap_or_else(|e| panic!("variante 0, graine 5 : la mesure échoue : {e:?}"));
-    assert_eq!((m5.graine, m5.issue), (5, 2), "variante 0, graine 5 : la graine et l'issue");
-    assert_eq!(bits(m5.raideur), Some(0), "variante 0, graine 5 : K nulle");
-    assert_eq!(bits(m5.raideur_par_longueur), Some(0), "variante 0, graine 5 : K / L nulle");
+    // Depuis l'étape 36, le nuage n'a plus de colonie écartée ; une graine où la pièce ne touche pas ses deux plaques.
+    assert!(!nuage.lines().any(|l| l.starts_with("ecartee ")), "le nuage n'a aucune ligne « ecartee »");
+    const EN_ECHEC: u64 = 5_014_372;
+    let m = mesurer(&v0, EN_ECHEC).unwrap_or_else(|e| panic!("variante 0, graine {EN_ECHEC} : {e:?}"));
+    assert_eq!((m.graine, m.issue), (EN_ECHEC, 2), "variante 0, graine {EN_ECHEC} : la graine et l'issue");
+    assert_eq!(bits(m.raideur), Some(0), "variante 0, graine {EN_ECHEC} : K nulle");
+    assert_eq!(bits(m.raideur_par_longueur), Some(0), "variante 0, graine {EN_ECHEC} : K / L nulle");
 }
 
 #[test]
@@ -174,7 +176,7 @@ fn la_variante_0_redonne_la_piece_au_bit_pres() {
 fn mesurer_est_la_chaine_faite_a_la_main() {
     let variantes = variantes_a_la_main();
     assert_eq!(variantes.len(), 5, "cinq variantes faites à la main");
-    let mut cas: Vec<(usize, u64)> = vec![(0, 18), (0, 5)];
+    let mut cas: Vec<(usize, u64)> = vec![(0, 18), (0, 5_014_372)];
     for i in 1..5 {
         for graine in [1, 2, 3] {
             cas.push((i, graine));
@@ -246,52 +248,51 @@ fn les_mesures_figees_se_refont_au_bit_pres() {
 fn le_dernier_pas_et_la_moitie_exacte_comptent() {
     let source18 = MESURES_FIGEES[6].0;
     let v18 = lire(source18).unwrap_or_else(|e| panic!("la variante 18 ({source18}) se lit : {e:?}"));
-    let mut c18 = colonie_a_la_main(&v18, 1);
+    let mut c18 = colonie_a_la_main(&v18, 7);
     assert!(
         c18.segments().is_empty(),
-        "variante 18, graine 1, temps 0 : aucun segment, il y en a {}",
+        "variante 18, graine 7, temps 0 : aucun segment, il y en a {}",
         c18.segments().len()
     );
-    c18.avancer_n(25);
-    let part25 = part_remplie(&c18);
-    assert!(part25 < 0.5, "variante 18, graine 1, pas 25 : part remplie {part25} est sous 0.5");
-    c18.avancer();
+    c18.avancer_n(26);
     let part26 = part_remplie(&c18);
+    assert!(part26 < 0.5, "variante 18, graine 7, pas 26 : part remplie {part26} est sous 0.5");
+    c18.avancer();
+    let part27 = part_remplie(&c18);
     assert_eq!(
-        part26.to_bits(),
+        part27.to_bits(),
         0.5f64.to_bits(),
-        "variante 18, graine 1, pas 26 : part remplie {part26} n'a pas les bits de 0.5"
+        "variante 18, graine 7, pas 27 : part remplie {part27} n'a pas les bits de 0.5"
     );
-    let m18 = mesurer(&v18, 1).unwrap_or_else(|e| panic!("variante 18, graine 1 : la mesure échoue : {e:?}"));
-    assert_eq!(m18.mi_remplissage, Some(26), "variante 18, graine 1 : le mi-remplissage de « {source18} »");
-
-    let v0 = Variante::ordinaire();
-    let mut c0 = colonie_a_la_main(&v0, 117);
-    c0.avancer_n(99);
-    let part99 = part_remplie(&c0);
-    assert!(part99 < 0.5, "variante 0, graine 117, pas 99 : part remplie {part99} est sous 0.5");
-    c0.avancer();
-    let part100 = part_remplie(&c0);
-    assert!(part100 >= 0.5, "variante 0, graine 117, pas 100 : part remplie {part100} n'atteint pas 0.5");
-    assert_eq!(
-        c0.temps(),
-        c0.duree(),
-        "variante 0, graine 117, pas 100 : le temps {} n'est pas la durée {}",
-        c0.temps(),
-        c0.duree()
-    );
-    let m0 = mesurer(&v0, 117).unwrap_or_else(|e| panic!("variante 0, graine 117 : la mesure échoue : {e:?}"));
-    assert_eq!(m0.mi_remplissage, Some(100), "variante 0, graine 117 : le mi-remplissage");
+    let m18 = mesurer(&v18, 7).unwrap_or_else(|e| panic!("variante 18, graine 7 : la mesure échoue : {e:?}"));
+    assert_eq!(m18.mi_remplissage, Some(27), "variante 18, graine 7 : le mi-remplissage de « {source18} »");
 
     let source9 = MESURES_FIGEES[4].0;
     let v9 = lire(source9).unwrap_or_else(|e| panic!("la variante 9 ({source9}) se lit : {e:?}"));
-    let mut c9 = colonie_a_la_main(&v9, 1);
+    let mut c9 = colonie_a_la_main(&v9, 49);
     c9.avancer_n(99);
-    assert!(!deux_plaques(&c9), "variante 9, graine 1, pas 99 : les deux plaques ne sont pas encore touchées");
+    let part99 = part_remplie(&c9);
+    assert!(part99 < 0.5, "variante 9, graine 49, pas 99 : part remplie {part99} est sous 0.5");
     c9.avancer();
-    assert!(deux_plaques(&c9), "variante 9, graine 1, pas 100 : les deux plaques sont touchées");
-    let m9 = mesurer(&v9, 1).unwrap_or_else(|e| panic!("variante 9, graine 1 : la mesure échoue : {e:?}"));
-    assert_eq!(m9.premier_contact, Some(100), "variante 9, graine 1 : le premier contact de « {source9} »");
+    let part100 = part_remplie(&c9);
+    assert!(part100 >= 0.5, "variante 9, graine 49, pas 100 : part remplie {part100} n'atteint pas 0.5");
+    assert_eq!(
+        c9.temps(),
+        c9.duree(),
+        "variante 9, graine 49, pas 100 : le temps {} n'est pas la durée {}",
+        c9.temps(),
+        c9.duree()
+    );
+    let m9 = mesurer(&v9, 49).unwrap_or_else(|e| panic!("variante 9, graine 49 : la mesure échoue : {e:?}"));
+    assert_eq!(m9.mi_remplissage, Some(100), "variante 9, graine 49 : le mi-remplissage");
+
+    let mut c9 = colonie_a_la_main(&v9, 970);
+    c9.avancer_n(99);
+    assert!(!deux_plaques(&c9), "variante 9, graine 970, pas 99 : les deux plaques ne sont pas encore touchées");
+    c9.avancer();
+    assert!(deux_plaques(&c9), "variante 9, graine 970, pas 100 : les deux plaques sont touchées");
+    let m9 = mesurer(&v9, 970).unwrap_or_else(|e| panic!("variante 9, graine 970 : la mesure échoue : {e:?}"));
+    assert_eq!(m9.premier_contact, Some(100), "variante 9, graine 970 : le premier contact de « {source9} »");
 }
 
 #[test]
@@ -302,10 +303,11 @@ fn une_ligne_de_mesure_se_relit_au_bit_pres() {
     let ligne = ligne_de_mesure(3, &m);
     assert_eq!(lire_mesure(&ligne), Some((3, m.clone())), "variante 0, graine 18 : la ligne « {ligne} » se relit");
     assert!(
-        ligne.starts_with("mesure 3 18 1 89 - "),
-        "variante 0, graine 18 : la ligne « {ligne} » commence par « mesure 3 18 1 89 - »"
+        ligne.starts_with("mesure 3 18 1 55 54 "),
+        "variante 0, graine 18 : la ligne « {ligne} » commence par « mesure 3 18 1 55 54 »"
     );
 
+    m.mi_remplissage = None;
     m.issue = 4;
     m.raideur = None;
     m.raideur_par_longueur = None;
@@ -314,7 +316,7 @@ fn une_ligne_de_mesure_se_relit_au_bit_pres() {
     m.part_remplie = 1.0 / 3.0;
     let ligne = ligne_de_mesure(12, &m);
     assert_eq!(
-        ligne, "mesure 12 18 4 89 - 0.3333333333333333 4948 1494.3172468766506 - - 0 -",
+        ligne, "mesure 12 18 4 55 - 0.3333333333333333 42849 7753.338528160638 - - 0 -",
         "variante 12, graine 18 : la ligne de mesure refusée"
     );
     let (numero, relue) = lire_mesure(&ligne).unwrap_or_else(|| panic!("la ligne « {ligne} » se relit"));

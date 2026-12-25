@@ -4,10 +4,11 @@
 //!
 //! 1. `la_section_de_modele_md_dit_la_scene_le_classement_les_statuts_et_les_limites` : `MODELE.md` porte une seule
 //!    fois le titre de l'étape 33, après celui de l'étape 32 ; la section a plus de 30 lignes et dit la scène 10
-//!    (`colonie-piece-77`, `variante 77`, `640 cases`, `graine 150`), le classement dans le module
+//!    d'alors (`colonie-piece-77`, `variante 77`, `640 cases`, `graine 150`), le classement dans le module
 //!    (`recherche-raideur.txt`, `vitrine_recherche`), la page (`Écraser les deux`, `seconde instance`, `l'une après
 //!    l'autre`, `page-wasm.mjs`), les statuts (`calculé`, `mesuré`) et les limites (`« tenir »`, `pas d'un vrai
-//!    matériau`) ; `src/lib.rs` dit « parmi onze » et déclare `vitrine_recherche`.
+//!    matériau`), et que l'étape 36 a changé la pièce et retiré le classement ; `src/lib.rs` dit « parmi onze » et ne
+//!    déclare plus `vitrine_recherche`.
 //!
 //! Il n'emploie aucune fonction de `f64`.
 
@@ -58,11 +59,13 @@ fn la_section_de_modele_md_dit_la_scene_le_classement_les_statuts_et_les_limites
         "640 cases",
         "graine 150",
         "page-wasm.mjs",
+        "**Depuis l'étape 36, la scène 10 montre une autre pièce, la 9850, et le classement a quitté la page**",
+        "a retiré le fichier, l'extrait et les six fonctions",
     ] {
         assert!(section.contains(mot), "la section de l'étape 33 ne dit pas « {mot} » (ligne cherchée dans MODELE.md)");
     }
 
     let lib = lire_fichier("src/lib.rs");
     assert!(lib.contains("parmi onze"), "la doc de `vitrine_colonie3d` dans src/lib.rs ne dit pas « parmi onze »");
-    assert!(lib.contains("\npub mod vitrine_recherche;\n"), "src/lib.rs ne déclare pas `pub mod vitrine_recherche;`");
+    assert!(!lib.contains("vitrine_recherche"), "src/lib.rs parle encore de `vitrine_recherche`, retiré à l'étape 36");
 }

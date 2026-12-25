@@ -42,7 +42,7 @@ const REFERENCES_DES_SCENES: [&str; 11] = [
     "colonie-coquille.empreinte",
     "colonie-labyrinthe.empreinte",
     "colonie-piece.empreinte",
-    "colonie-piece-77.empreinte",
+    "colonie-piece-9850.empreinte",
 ];
 
 /// Les éléments que la page demande pour le mur et les soudures.

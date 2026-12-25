@@ -231,9 +231,9 @@ fn colonie_mur_a_les_empreintes_ecrites_et_celle_de_son_fichier() {
         empreinte_de_reference("colonie-mur.empreinte"),
         "colonie-mur : l'empreinte de son fichier de références"
     );
-    assert_eq!(colonie.segments().len(), 3227, "colonie-mur : les segments de la fin");
-    assert_eq!(colonie.nb_ramifications(), 319, "colonie-mur : les ramifications de la fin");
-    assert_eq!(colonie.pointes(), 298, "colonie-mur : les pointes actives de la fin");
+    assert_eq!(colonie.segments().len(), 5052, "colonie-mur : les segments de la fin");
+    assert_eq!(colonie.nb_ramifications(), 532, "colonie-mur : les ramifications de la fin");
+    assert_eq!(colonie.pointes(), 492, "colonie-mur : les pointes actives de la fin");
 }
 
 #[test]

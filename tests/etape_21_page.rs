@@ -426,7 +426,7 @@ fn colonie_js_ecrit_les_empreintes_de_reference() {
         "colonie-coquille.empreinte",
         "colonie-labyrinthe.empreinte",
         "colonie-piece.empreinte",
-        "colonie-piece-77.empreinte",
+        "colonie-piece-9850.empreinte",
     ] {
         let texte = std::fs::read_to_string(racine().join("references").join(nom))
             .unwrap_or_else(|erreur| panic!("references/{nom} se lit : {erreur}"));

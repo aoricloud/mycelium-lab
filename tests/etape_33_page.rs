@@ -6,12 +6,12 @@
 //! 1. le `<select id="scene">` de `colonie.html` a onze `<option>`, de valeurs `"0"` à `"10"`, la onzième est
 //!    « La pièce choisie et l'ordinaire », et le code de `colonie.js` porte les empreintes des deux pièces et les
 //!    constantes des moules et de la scène choisie ;
-//! 2. `colonie.html` a les vingt-et-un éléments de la pièce choisie et du classement, et `colonie.js` les demande par
-//!    `getElementById` ;
-//! 3. la page dit ce que la pièce choisie est et n'est pas : les 240 tirages de la recherche, les graines neuves, le
-//!    tube montré, et le banc qui ne prédit pas un vrai matériau ;
-//! 4. le code lit le classement et les deux pièces dans le module, n'écrit aucune valeur du prototype en dur, et tout
-//!    nom `mycelium_…` qu'il emploie est une fonction exportée par `docs/mycelium.wasm` ;
+//! 2. `colonie.html` a les dix-huit éléments de la pièce choisie, et `colonie.js` les demande par `getElementById` ;
+//! 3. la page dit ce que la pièce choisie est et n'est pas : les 24 000 tirages de la recherche, les graines jamais vues,
+//!    ce qu'échouer veut dire, la boîte montrée, et le banc qui ne prédit pas un vrai matériau ;
+//! 4. le code lit les deux pièces dans le module, n'écrit en dur aucun résultat de leurs essais, n'emploie plus le
+//!    classement de la recherche (il a quitté la page à l'étape 36), et tout nom `mycelium_…` qu'il emploie est une
+//!    fonction exportée par `docs/mycelium.wasm` ;
 //! 5. `docs/colonie.js` est du JavaScript valide, quand Node est là : `node --check` ;
 //! 6. la page jouée sans navigateur par `tests/etape_33/page-wasm.mjs` affiche exactement ce qu'attend
 //!    `tests/etape_33/page-attendue.txt`, ligne à ligne puis en entier, quand Node est là.
@@ -25,13 +25,12 @@ use std::process::Command;
 /// Les onze valeurs du `<select id="scene">`, dans l'ordre de la page.
 const VALEURS_DES_SCENES: [&str; 11] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
 
-/// Les vingt-et-un éléments que la page de la pièce choisie et de son classement demande.
-const IDS_DE_LA_PIECE_CHOISIE: [&str; 21] = [
+/// Les dix-huit éléments que la page de la pièce choisie demande.
+const IDS_DE_LA_PIECE_CHOISIE: [&str; 18] = [
     "legende-cote",
     "bloc-choisie",
     "ecraser-deux",
     "etat-choisie",
-    "nom-choisie",
     "raideur-choisie",
     "raideur-ordinaire",
     "si-choisie",
@@ -45,96 +44,62 @@ const IDS_DE_LA_PIECE_CHOISIE: [&str; 21] = [
     "effort-choisie",
     "effort-ordinaire",
     "verdict-ordinaire",
-    "bloc-classement",
-    "classement",
-    "choix-classement",
+    "bloc-choix",
 ];
 
 /// Les dix phrases de `colonie.html` qui disent ce que la pièce choisie est et n'est pas.
 const PHRASES_DE_LA_PAGE: [&str; 10] = [
-    "Ces pièces sont les meilleures de 240 tirages du simulateur, pas d'un vrai matériau : ces raideurs sont celles du réseau simulé",
+    "Et ces raideurs sont celles du réseau simulé, avec les choix du banc",
     "le banc ne prédit pas la résistance d'un vrai matériau.",
-    "Ici, « tenir » veut dire relier ses deux plaques, avec chacune des graines neuves de la recherche : une colonie qui ne les relie pas a une raideur nulle, et compte zéro. Ce n'est pas une promesse pour toute graine : avec la graine 150, que la recherche n'a pas essayée, la pièce montrée ne les relie pas.",
-    "Les cinq premières sont de la même famille : des tubes, avec plus de nourriture que la pièce ordinaire et deux gouttes. Sur les graines neuves, la première du classement ne l'emporte sur aucune des quatre autres plus de 3 fois sur 4 : la recherche trouve une famille, pas une gagnante nette.",
-    "combien de fois sur 10 elle est plus raide que la pièce ordinaire (deux raideurs nulles comptent pour une demi-fois).",
+    "Échouer, c'est ne pas toucher ses deux plaques au bout des 100 pas : la raideur est alors nulle.",
+    "La 9850 ne tient pas avec toute graine.",
+    "Une autre des 24 000 est peut-être plus raide : le tri a pu la manquer, et il a écarté exprès les pièces trop grosses pour la page et celles qui échouaient, même une seule fois, de 0 à 9 999.",
     "Enfin, à côté d'elle, une pièce choisie dans une recherche pour sa raideur.",
-    "La recherche de l'étape 32 a tiré au hasard 240 variantes de la pièce : le moule, la place de la spore, la nourriture ; le champignon reste celui de la pièce.",
-    "Elle les a fait pousser chacune avec les graines 1 à 6 et les a rangées par la médiane de leur raideur. Les cinq premières et la pièce ordinaire ont été rejouées avec 40 graines neuves (101 à 140), qu'elles n'avaient jamais vues.",
-    "Les nombres du tableau sont calculés ici, par le moteur, à partir de leurs mesures",
+    "24 000 pièces ont été tirées au hasard (le moule, la spore et la nourriture changent, pas le champignon)",
+    "Les quatre dernières en lice devaient passer, sur des graines jamais vues, des conditions écrites avant de mesurer. La 9850, première du classement, a été jugée d'abord, et les a toutes passées ; les trois autres n'ont donc pas été jugées.",
+    "C'est aussi une plus grosse pièce : son filament fait environ 2,3 fois la longueur de celui de la 77.",
     "et le moteur calcule leurs deux raideurs, l'une après l'autre, dans un fil à part.",
 ];
 
-/// Seize textes que le code de `colonie.js`, sans blancs, doit porter : la lecture du classement et des deux pièces
-/// dans le module, et les phrases qui les affichent.
-const LECTURES_DANS_LE_MODULE: [&str; 16] = [
+/// Sept textes que le code de `colonie.js`, sans blancs, doit porter : la lecture des deux pièces dans le module, et les
+/// phrases qui les affichent.
+const LECTURES_DANS_LE_MODULE: [&str; 7] = [
     r#"ordinaire.m = (await WebAssembly.instantiate(module, {})).exports;"#,
-    r#"m.mycelium_recherche_ligne_de_la_scene(SCENE_CHOISIE) >>> 0"#,
-    r#"m.mycelium_recherche_ligne_de_la_scene(SCENE_PIECE) >>> 0"#,
-    r#"ligne.batOrdinaire = m.mycelium_recherche_superiorite(i, ligneOrdinaire);"#,
-    r#"${surDix(ligne.batOrdinaire)} fois sur 10"#,
-    r#"return (Math.round(100 * part) / 10).toLocaleString("fr-FR");"#,
-    r#"l'emporte ${surDix(premiereBatChoisie)} ` + "fois sur 10.""#,
-    r#"premiereBatChoisie: m.mycelium_recherche_superiorite(0, ligneChoisie),"#,
     r#"ordinaire.scene = SCENE_PIECE;"#,
     r#"m.mycelium_colonie_temps() >= m.mycelium_colonie_duree() ? `Avec la graine ${vue.graine}, la pièce choisie ne touche pas ses deux plaques à la fin de la scène : ` + "elle ne tient pas, sa raideur est nulle.""#,
-    r#"${entier(ligne.neuves.relient)} fois sur ${entier(ligne.neuves.graines)}"#,
-    r#"tiennent.length === 1 && tiennent[0] === c"#,
     r#"fil.postMessage({ module: vue.compile, scene: e.scene, graine: vue.graine, pas: temps, empreinte: empreinte(e.m) });"#,
     r#"eo === REFERENCES[SCENE_PIECE]"#,
     r#"if (rang === 0) suivant(1);"#,
     r#"vue.numero === SCENE_CHOISIE) oublierPiece();"#,
 ];
 
-/// Les valeurs du prototype que la page ne doit plus écrire en dur : elles viennent du module.
-const VALEURS_INTERDITES: [&str; 13] = [
-    "47,2",
-    "41,7",
-    "27,7",
-    "8,16",
-    "5,8",
-    "35,6",
-    "5,09",
-    "40 sur 40",
-    "32 sur 40",
-    "la 101",
-    "la 77",
-    "(77)",
-    "variante 77",
-];
+/// Des résultats que la page ne doit pas écrire en dur : elle les lit dans le module quand on écrase les pièces. Ceux de la
+/// graine 1 aux pas 100 et 59 (`page-attendue.txt`), et ceux d'avant l'étape 36. En minuscules.
+const VALEURS_INTERDITES: [&str; 13] =
+    ["88,7", "12,7", "28,3", "4,04", "3,63", "2,62", "1,16", "0,166", "38 902", "37 799", "35,6", "5,09", "8,29"];
 
-/// Les fonctions du module que la page emploie pour lire le classement et les deux pièces.
-const FONCTIONS_DE_LA_RECHERCHE: [&str; 6] = [
-    "mycelium_recherche_lignes",
-    "mycelium_recherche_variante",
-    "mycelium_recherche_piece",
-    "mycelium_recherche_bilan",
-    "mycelium_recherche_superiorite",
-    "mycelium_recherche_ligne_de_la_scene",
-];
+/// Le début du nom des fonctions du classement, que ni la page ni le module n'ont plus.
+const FONCTIONS_DU_CLASSEMENT: &str = "mycelium_recherche";
 
-/// Quatorze lignes entières que `page-attendue.txt` porte avant que Node ne joue la page.
-const LIGNES_ATTENDUES_AVANT_NODE: [&str; 14] = [
-    "classement_1=1 | 101 | un tube de 11 × 13 cases, paroi de 5 ; nourriture × 1,89 ; 2 gouttes | 49,6 µN par case | 32 fois sur 40 | 47,2 µN par case | 8,2 fois sur 10",
-    "classement_5=5 | 77 (montrée) | un tube de 5 × 9 cases, paroi de 2 ; nourriture × 1,74 ; 2 gouttes | 41,6 µN par case | 40 fois sur 40 | 41,7 µN par case | 10 fois sur 10 [montree]",
-    "classement_6=— | 0 (l'ordinaire) | tout le cube ; nourriture × 1 ; sans goutte | 10,6 µN par case | 32 fois sur 40 | 10,5 µN par case | —",
-    "choix=La pièce montrée est la 77, 5ᵉ du classement, pas la première. C'est la seule des 5 qui relie ses deux plaques avec chacune des 40 graines neuves, et sa raideur y vaut au moins 27,7 µN par case. La 101, la première, est plus raide en médiane sur ces graines (47,2 contre 41,7 µN par case), mais ne relie ses plaques qu'avec 32 graines sur 40 : avec les autres, sa raideur est nulle. Si l'on tire une colonie de chacune, la 101 l'emporte 5,8 fois sur 10.",
+/// Dix lignes entières que `page-attendue.txt` porte avant que Node ne joue la page.
+const LIGNES_ATTENDUES_AVANT_NODE: [&str; 10] = [
     "ecrase_fils=1",
     "ecrase_fin_etat=Écrasées au pas 100, avec la graine 1 : la pièce choisie est la plus raide. Calculs faits l'un après l'autre, chacun dans un fil à part : la pièce choisie en … s, avec … Mo de mémoire ; la pièce ordinaire en … s, avec … Mo de mémoire (mesurés par la page). [etat] bouton allumé",
-    "ecrase_fin_choisie=35,6 µN par case | 5,09 N/m | 819 / 868 | 13 174 (11 338 nœuds) | 1 822 | 5,08 µN",
-    "ecrase_fin_ordinaire=8,29 µN par case | 1,18 N/m | 1 424 / 1 925 | 22 806 (20 805 nœuds) | 1 997 | 0,911 µN",
+    "ecrase_fin_choisie=88,7 µN par case | 12,7 N/m | 4 509 / 4 662 | 44 235 (38 902 nœuds) | 5 243 | 3,63 µN",
+    "ecrase_fin_ordinaire=28,3 µN par case | 4,04 N/m | 3 861 / 2 995 | 42 629 (37 799 nœuds) | 4 759 | 2,62 µN",
     "ecrase_scenes_des_fils=10,9",
-    "pas_36_etat=La pièce choisie ne touche pas encore ses deux plaques : le bouton s'allume quand elle y arrive. [etat] bouton éteint",
-    "pas_37_etat=Au pas 37, la pièce choisie touche ses deux plaques : vous pouvez écraser les deux. L'ordinaire ne les touche pas à ce pas : sa raideur sera nulle. [etat] bouton allumé",
-    "pas_37_fin_ordinaire=0 : elle ne relie pas ses deux plaques | 0 | 28 / 0 | 27 (28 nœuds) | 0 | —",
-    "graine_150_fin_etat=Avec la graine 150, la pièce choisie ne touche pas ses deux plaques à la fin de la scène : elle ne tient pas, sa raideur est nulle. [etat] bouton éteint",
+    "pas_58_etat=La pièce choisie ne touche pas encore ses deux plaques : le bouton s'allume quand elle y arrive. [etat] bouton éteint",
+    "pas_59_etat=Au pas 59, la pièce choisie touche ses deux plaques : vous pouvez écraser les deux. L'ordinaire ne les touche pas à ce pas : sa raideur sera nulle. [etat] bouton allumé",
+    "pas_59_fin_ordinaire=0 : elle ne relie pas ses deux plaques | 0 | 1 651 / 0 | 4 305 (3 887 nœuds) | 414 | —",
+    "graine_5032440_fin_etat=Avec la graine 5032440, la pièce choisie ne touche pas ses deux plaques à la fin de la scène : elle ne tient pas, sa raideur est nulle. [etat] bouton éteint",
     "graine_1_verdict_ordinaire=La pièce ordinaire est la colonie de la scène 9 avec la même graine : c'est son empreinte de référence, au bit près.",
 ];
 
 /// Les quatre lignes entières qui comptent les fils et les demandes.
-const LIGNES_DE_COMPTE: [&str; 4] = ["pas_36_fils=2", "graine_150_fils_arretes=1", "fils=6", "demandes=1"];
+const LIGNES_DE_COMPTE: [&str; 4] = ["pas_58_fils=2", "graine_5032440_fils_arretes=1", "fils=6", "demandes=1"];
 
 /// Les clés et les côtés dont la comparaison est vide en ces lignes.
-const CLES_VIDES: [&str; 3] = ["lecture", "graine_150_depart", "graine_150_plus_tard"];
+const CLES_VIDES: [&str; 3] = ["lecture", "graine_5032440_depart", "graine_5032440_plus_tard"];
 const COTES_VIDES: [&str; 2] = ["choisie", "ordinaire"];
 
 fn racine() -> &'static Path {
@@ -406,7 +371,7 @@ fn node_est_la() -> bool {
 // ---------------------------------------------------------------------------------------------------------------
 
 /// 1. Le `<select id="scene">` a onze `<option>`, de valeurs `"0"` à `"10"` ; la onzième est « La pièce choisie et
-///    l'ordinaire » ; le code porte, entre guillemets, l'empreinte de `references/colonie-piece-77.empreinte` après
+///    l'ordinaire » ; le code porte, entre guillemets, l'empreinte de `references/colonie-piece-9850.empreinte` après
 ///    celle de `references/colonie-piece.empreinte` ; il porte `MOULES` et `SCENE_CHOISIE`.
 #[test]
 #[cfg_attr(not(feature = "etape-33"), ignore)]
@@ -437,18 +402,18 @@ fn la_onzieme_scene_est_la_piece_choisie() {
 
     let code = lire_le_code_de_colonie_js();
     let empreinte_piece = lire_empreinte_de_reference("colonie-piece.empreinte");
-    let empreinte_77 = lire_empreinte_de_reference("colonie-piece-77.empreinte");
+    let empreinte_choisie = lire_empreinte_de_reference("colonie-piece-9850.empreinte");
     let position_piece = code.find(&format!("\"{empreinte_piece}\"")).unwrap_or_else(|| {
         panic!("le code de colonie.js ne porte pas l'empreinte de references/colonie-piece.empreinte entre guillemets")
     });
-    let position_77 = code.find(&format!("\"{empreinte_77}\"")).unwrap_or_else(|| {
+    let position_choisie = code.find(&format!("\"{empreinte_choisie}\"")).unwrap_or_else(|| {
         panic!(
-            "le code de colonie.js ne porte pas l'empreinte de references/colonie-piece-77.empreinte entre guillemets"
+            "le code de colonie.js ne porte pas l'empreinte de references/colonie-piece-9850.empreinte entre guillemets"
         )
     });
     assert!(
-        position_piece < position_77,
-        "l'empreinte de references/colonie-piece-77.empreinte ne vient pas après celle de references/colonie-piece.empreinte"
+        position_piece < position_choisie,
+        "l'empreinte de references/colonie-piece-9850.empreinte ne vient pas après celle de references/colonie-piece.empreinte"
     );
 
     let sans_blancs_du_code = sans_blancs(&code);
@@ -464,11 +429,11 @@ fn la_onzieme_scene_est_la_piece_choisie() {
     assert!(code.contains("const SCENE_CHOISIE = 10;"), "colonie.js ne porte pas « const SCENE_CHOISIE = 10; »");
 }
 
-/// 2. `colonie.html` a un élément pour chacun des vingt-et-un `id`, et le code de `colonie.js` le demande par
-///    `getElementById("…")` : du bloc de la pièce choisie au tableau du classement.
+/// 2. `colonie.html` a un élément pour chacun des dix-huit `id`, et le code de `colonie.js` le demande par
+///    `getElementById("…")` : du bloc de la pièce choisie à celui qui dit pourquoi elle ; ce dernier porte son tableau.
 #[test]
 #[cfg_attr(not(feature = "etape-33"), ignore)]
-fn la_page_a_le_bloc_de_la_piece_choisie_et_le_classement() {
+fn la_page_a_le_bloc_de_la_piece_choisie_et_le_choix() {
     let html = lire_fichier("docs/colonie.html");
     let existants: BTreeSet<String> = balises(&html).iter().filter_map(|balise| attribut_id(balise)).collect();
     let demandes = identifiants_demandes(&lire_le_code_de_colonie_js());
@@ -485,8 +450,8 @@ fn la_page_a_le_bloc_de_la_piece_choisie_et_le_classement() {
     for attendu in [
         "<button class=\"principal\" id=\"ecraser-deux\" type=\"button\" disabled>Écraser les deux</button>",
         "<section class=\"bloc\" id=\"bloc-choisie\" hidden>",
-        "<section class=\"bloc classement\" id=\"bloc-classement\" hidden>",
-        "<table class=\"tableau\" id=\"classement\"",
+        "<section class=\"bloc choix\" id=\"bloc-choix\" hidden>",
+        "<table class=\"tableau\" id=\"choix\"",
         "<span id=\"legende-cote\" hidden>",
     ] {
         assert!(html.contains(attendu), "colonie.html ne contient pas « {attendu} »");
@@ -494,7 +459,7 @@ fn la_page_a_le_bloc_de_la_piece_choisie_et_le_classement() {
 }
 
 /// 3. `colonie.html`, sans blancs, dit ce que la pièce choisie est et n'est pas ; le code de `colonie.js`, sans
-///    blancs, décrit le tube montré et le pas 37.
+///    blancs, décrit la boîte montrée et le pas 59.
 #[test]
 #[cfg_attr(not(feature = "etape-33"), ignore)]
 fn la_page_dit_ce_que_la_piece_choisie_est_et_n_est_pas() {
@@ -504,20 +469,26 @@ fn la_page_dit_ce_que_la_piece_choisie_est_et_n_est_pas() {
     }
 
     let code = sans_blancs(&lire_le_code_de_colonie_js());
-    assert!(
-        code.contains(r#"un petit tube de 5 × 9 cases, ouvert sur les deux plaques, avec 1,74 fois la nourriture de " + "la pièce ordinaire et deux gouttes ; avec la graine 1, elle touche ses deux plaques au pas 37."#),
-        "colonie.js ne dit pas ce que la pièce choisie est et quand elle touche ses deux plaques"
-    );
+    for morceau in [
+        r#"une boîte fermée et creuse de 14 × 16 cases, haute de 16, aux parois de 2 cases. Le champignon pousse " + "dans l'épaisseur des parois, pas dans le creux."#,
+        r#"Chaque case y a 1,94 fois la nourriture de l'ordinaire, et deux " + "gouttes s'y ajoutent ; avec la graine 1, elle touche ses deux plaques au pas 59."#,
+    ] {
+        assert!(
+            code.contains(morceau),
+            "colonie.js ne dit pas ce que la pièce choisie est et quand elle touche ses deux plaques : « {morceau} »"
+        );
+    }
 }
 
-/// 4. Le code de `colonie.js`, sans blancs, lit le classement et les deux pièces dans le module ; ni lui ni
-///    `colonie.html` n'écrit les valeurs du prototype en dur ; tout nom `mycelium_…` qu'il emploie est une fonction
-///    exportée par `docs/mycelium.wasm`.
+/// 4. Le code de `colonie.js`, sans blancs, lit les deux pièces dans le module ; ni lui ni `colonie.html` n'écrit en dur
+///    les résultats de leurs essais ; tout nom `mycelium_…` qu'il emploie est une fonction exportée par
+///    `docs/mycelium.wasm`, et ni lui ni le module n'ont plus les fonctions du classement.
 #[test]
 #[cfg_attr(not(feature = "etape-33"), ignore)]
-fn la_page_lit_le_classement_et_les_deux_pieces_dans_le_module() {
+fn la_page_lit_les_deux_pieces_dans_le_module() {
     let code_sans_commentaires = lire_le_code_de_colonie_js();
     let code = sans_blancs(&code_sans_commentaires);
+    let code_minuscule = code.to_lowercase();
     let html = lire_fichier("docs/colonie.html").to_lowercase();
 
     for lecture in LECTURES_DANS_LE_MODULE {
@@ -525,8 +496,8 @@ fn la_page_lit_le_classement_et_les_deux_pieces_dans_le_module() {
     }
 
     for interdit in VALEURS_INTERDITES {
-        assert!(!code.contains(interdit), "colonie.js écrit en dur « {interdit} », une valeur du prototype");
-        assert!(!html.contains(interdit), "colonie.html écrit en dur « {interdit} », une valeur du prototype");
+        assert!(!code_minuscule.contains(interdit), "colonie.js écrit en dur « {interdit} », une valeur du module");
+        assert!(!html.contains(interdit), "colonie.html écrit en dur « {interdit} », une valeur du module");
     }
 
     let module = analyser(&lire_module());
@@ -539,8 +510,9 @@ fn la_page_lit_le_classement_et_les_deux_pieces_dans_le_module() {
     let inconnus: Vec<&String> = employes.difference(&exportees).collect();
     assert!(inconnus.is_empty(), "des noms mycelium_… employés ne sont pas exportés par le module : {inconnus:?}");
 
-    for nom in FONCTIONS_DE_LA_RECHERCHE {
-        assert!(employes.contains(nom), "colonie.js n'emploie pas {nom}");
+    for noms in [&employes, &exportees] {
+        let du_classement: Vec<&String> = noms.iter().filter(|nom| nom.starts_with(FONCTIONS_DU_CLASSEMENT)).collect();
+        assert!(du_classement.is_empty(), "le classement a quitté la page et le module : {du_classement:?}");
     }
 }
 
@@ -561,7 +533,7 @@ fn colonie_js_est_du_javascript_valide() {
     assert!(sortie.status.success(), "colonie.js n'est pas valide : {}", String::from_utf8_lossy(&sortie.stderr));
 }
 
-/// 6. `tests/etape_33/page-attendue.txt` n'a pas de `\r`, a 56 lignes et porte les lignes attendues ; avec Node,
+/// 6. `tests/etape_33/page-attendue.txt` n'a pas de `\r`, a 46 lignes et porte les lignes attendues ; avec Node,
 ///    `node tests/etape_33/page-wasm.mjs docs` réussit et sa sortie égale `page-attendue.txt`, ligne à ligne puis
 ///    en entier.
 #[test]
@@ -570,7 +542,7 @@ fn la_page_jouee_sans_navigateur_affiche_ce_que_le_module_calcule() {
     let attendu = lire_fichier("tests/etape_33/page-attendue.txt");
     assert!(!attendu.contains('\r'), "tests/etape_33/page-attendue.txt contient un \\r");
     let lignes_attendues: Vec<&str> = attendu.lines().collect();
-    assert_eq!(lignes_attendues.len(), 56, "tests/etape_33/page-attendue.txt n'a pas 56 lignes");
+    assert_eq!(lignes_attendues.len(), 46, "tests/etape_33/page-attendue.txt n'a pas 46 lignes");
 
     for ligne in LIGNES_ATTENDUES_AVANT_NODE {
         assert!(

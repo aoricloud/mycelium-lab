@@ -4,14 +4,13 @@
 //!
 //! 1. `la_section_de_modele_md_dit_la_regle_son_statut_et_ses_limites` : `MODELE.md` porte une seule fois le titre
 //!    de l'étape 34, après celui de l'étape 33 ; la section a plus de 30 lignes et dit la règle (`bord mur`, la
-//!    conduite par défaut, `face_touchee_3d`, la règle de l'étape 23, coin concave, la mémoire, `thigmotropisme 0`),
-//!    son statut (`provisoire`, `choix`, `mesuré`) et ses limites (`2 000 001 à 2 100 000`, `1 349 fois`, `24 667
-//!    fois`, moins d'une fois sur 2 000), et nomme les deux fichiers témoins (`etape_34_bord.rs`,
-//!    `etape_34_contact.rs`).
-//! 2. `la_doc_de_la_ligne_dit_qu_elle_est_provisoire_et_sans_effet_a_thigmotropisme_zero` : dans `src/colonie3d.rs`,
-//!    l'article de la ligne `bord mur` dit qu'elle est facultative et au plus une fois, que l'attente au bord est la
-//!    conduite par défaut, qu'à `thigmotropisme 0` elle ne fait rien, que la lecture ne le signale pas, et qu'elle
-//!    est provisoire.
+//!    conduite de toutes les colonies depuis l'étape 36, `face_touchee_3d`, la règle de l'étape 23, coin concave, la
+//!    mémoire, `thigmotropisme 0`), son statut (`provisoire`, `choix`, `mesuré`) et ses limites (`2 000 001 à
+//!    2 100 000`, `1 349 fois`, `24 667 fois`, moins d'une fois sur 2 000), et nomme les deux fichiers témoins
+//!    (`etape_34_bord.rs`, `etape_34_contact.rs`).
+//! 2. `la_doc_du_bord_dit_la_conduite_de_toutes_les_colonies` : dans `src/colonie3d.rs`, la partie « Le bord du cube »
+//!    dit que le bord est un mur, comme un obstacle, que la pointe reste où elle est à `thigmotropisme 0`, que c'est un
+//!    choix du banc et qu'un scénario ne le règle pas ; et rien, dans le fichier, ne parle plus de la ligne `bord mur`.
 //!
 //! Il n'emploie aucune fonction de `f64`.
 
@@ -53,14 +52,14 @@ fn la_section_de_modele_md_dit_la_regle_son_statut_et_ses_limites() {
     let section = sans_blancs(section);
     for mot in [
         "`bord mur`",
-        "la conduite par défaut",
+        "c'est la conduite de toutes les colonies : la ligne n'existe plus",
         "**provisoire**",
         "`face_touchee_3d`",
         "la règle de l'étape 23",
         "coin concave",
         "La mémoire",
         "`thigmotropisme 0`",
-        "la ligne ne fait rien",
+        "la pointe reste où elle est, comme devant un obstacle",
         "bit pour bit",
         "Held",
         "**choix**",
@@ -78,37 +77,27 @@ fn la_section_de_modele_md_dit_la_regle_son_statut_et_ses_limites() {
 
 #[test]
 #[cfg_attr(not(feature = "etape-34"), ignore)]
-fn la_doc_de_la_ligne_dit_qu_elle_est_provisoire_et_sans_effet_a_thigmotropisme_zero() {
+fn la_doc_du_bord_dit_la_conduite_de_toutes_les_colonies() {
     let colonie = lire_fichier("src/colonie3d.rs");
-    let debut_ligne: Vec<&str> = colonie.lines().filter(|ligne| ligne.starts_with("//! - `bord mur`")).collect();
-    assert_eq!(
-        debut_ligne.len(),
-        1,
-        "une seule ligne de src/colonie3d.rs commence par « //! - `bord mur` », trouvé {}",
-        debut_ligne.len()
-    );
     let lignes: Vec<&str> = colonie.lines().collect();
-    let depart = lignes
+    let titres: Vec<usize> = (0..lignes.len()).filter(|&i| lignes[i] == "//! # Le bord du cube").collect();
+    assert_eq!(titres.len(), 1, "une seule partie « Le bord du cube » dans la doc de src/colonie3d.rs");
+    let partie: Vec<&str> = lignes[titres[0] + 1..]
         .iter()
-        .position(|ligne| ligne.starts_with("//! - `bord mur`"))
-        .expect("la ligne « //! - `bord mur` » dans src/colonie3d.rs");
-    let mut article = vec![lignes[depart]];
-    for ligne in &lignes[depart + 1..] {
-        if !ligne.starts_with("//!   ") {
-            break;
-        }
-        article.push(ligne);
-    }
-    let texte = article.iter().map(|ligne| ligne.strip_prefix("//!").unwrap_or(ligne)).collect::<Vec<&str>>().join(" ");
-    let texte = sans_blancs(&texte);
+        .take_while(|ligne| ligne.starts_with("//!") && !ligne.starts_with("//! # "))
+        .map(|ligne| ligne.strip_prefix("//!").unwrap_or(ligne))
+        .collect();
+    assert!(!partie.is_empty(), "la partie « Le bord du cube » a des lignes");
+    let texte = sans_blancs(&partie.join(" "));
     for mot in [
-        "au plus une fois",
-        "la conduite par défaut",
-        "À `thigmotropisme 0`",
-        "ne fait rien",
-        "la lecture ne le signale pas",
-        "provisoire",
+        "**Le bord du cube est un mur**",
+        "La pointe s'y conduit comme contre un obstacle, sa mémoire comprise",
+        "à `thigmotropisme 0`, elle reste où elle est",
+        "un choix du banc",
+        "Un scénario ne règle pas cette conduite.",
     ] {
-        assert!(texte.contains(mot), "l'article de la ligne `bord mur` ne dit pas « {mot} » (dans src/colonie3d.rs)");
+        assert!(texte.contains(mot), "la doc du bord ne dit pas « {mot} » (dans src/colonie3d.rs)");
     }
+    assert!(!colonie.contains("bord mur"), "src/colonie3d.rs parle encore de la ligne `bord mur`");
+    assert!(!colonie.contains("bord_mur"), "src/colonie3d.rs a encore un champ `bord_mur`");
 }

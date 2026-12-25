@@ -4,11 +4,11 @@
 //!
 //! 1. `le_pont_rend_les_nombres_de_l_essai_au_bit_pres` : la suite commune S, jouée par les fonctions du pont, égale
 //!    celle que le côté natif recalcule sans `vitrine_colonie3d` (mêmes lectures, mêmes essais, même nuage), ligne à
-//!    ligne puis en entier ; puis les nombres figés de la graine 1 (états, essais, premier contact au pas 66).
+//!    ligne puis en entier ; puis les nombres figés de la graine 1 (états, essais, premier contact au pas 65).
 //! 2. `chaque_issue_a_son_code_et_l_essai_ses_choix` : les six codes d'issue, `termes_d_issue`, et les deux choix de
 //!    l'essai (`EPAISSEUR`, `DELTA`) sur deux hyphes verticaux faits à la main.
 //! 3. `le_premier_contact_des_quarante_graines` : le premier pas où les bouts des filaments touchent les deux plaques,
-//!    pour les graines 1 à 40.
+//!    pour les graines 1 à 40, et une graine avec laquelle ils ne les touchent pas.
 //! 4. `toucher_les_deux_plaques_annonce_l_essai` : `touchees == 3` si et seulement si l'essai a des nœuds tenus et des
 //!    nœuds poussés, et le code d'issue qui s'ensuit.
 //!
@@ -49,10 +49,10 @@ static VERROU: Mutex<()> = Mutex::new(());
 
 /// La raideur de la pièce de la graine 1, au pas 100, en µN par case : le point de la graine 1 de
 /// `references/nuage-piece.txt`, figé au bit.
-const RAIDEUR_DE_LA_PIECE: f64 = 8.288874017047489;
+const RAIDEUR_DE_LA_PIECE: f64 = 28.25272448279334;
 
 /// L'effort normal le plus grand de la pièce de la graine 1, au pas 100.
-const EFFORT_MAX_DE_LA_PIECE: f64 = 0.9109821792906998;
+const EFFORT_MAX_DE_LA_PIECE: f64 = 2.6185959600039874;
 
 /// La cinquième ligne de la suite S : au pas 101 l'essai se refait (code 1), `choisir` ne le touche pas (issue 1),
 /// `demarrer` l'oublie (issue 0, aucun nœud, raideur `NaN`).
@@ -477,8 +477,9 @@ fn lire_nuage_natif() -> (Vec<PointTexte>, Vec<EcarteeTexte>) {
             _ => panic!("ligne du nuage illisible : « {ligne} »"),
         }
     }
+    // Depuis l'étape 36, aucune des quarante colonies n'est écartée : c'est leur nombre qui dit que le fichier est lu.
     assert!(!points.is_empty(), "le nuage lu n'a aucun point");
-    assert!(!ecartees.is_empty(), "le nuage lu n'a aucune colonie écartée");
+    assert_eq!(points.len() + ecartees.len(), 40, "le nuage lu n'a pas ses quarante colonies");
     (points, ecartees)
 }
 
@@ -564,11 +565,11 @@ fn suite_native() -> Vec<String> {
     suite.push(pont.etat_line("etat_10"));
     suite.push(pont.essai_line("essai_10"));
     suite.push(pont.bords_line("bords_10"));
-    pont.avancer(55);
-    suite.push(pont.etat_line("etat_65"));
+    pont.avancer(54);
+    suite.push(pont.etat_line("etat_64"));
     pont.avancer(1);
-    suite.push(pont.etat_line("etat_66"));
-    pont.avancer(34);
+    suite.push(pont.etat_line("etat_65"));
+    pont.avancer(35);
     suite.push(pont.etat_line("etat_100"));
     suite.push(pont.essai_line("essai_100"));
     suite.push(pont.bords_line("bords_100"));
@@ -774,11 +775,11 @@ fn suite_du_pont() -> Vec<String> {
     suite.push(etat_du_pont("etat_10"));
     suite.push(essai_du_pont("essai_10"));
     suite.push(bords_du_pont("bords_10"));
-    mycelium_colonie_avancer(55);
-    suite.push(etat_du_pont("etat_65"));
+    mycelium_colonie_avancer(54);
+    suite.push(etat_du_pont("etat_64"));
     mycelium_colonie_avancer(1);
-    suite.push(etat_du_pont("etat_66"));
-    mycelium_colonie_avancer(34);
+    suite.push(etat_du_pont("etat_65"));
+    mycelium_colonie_avancer(35);
     suite.push(etat_du_pont("etat_100"));
     suite.push(essai_du_pont("essai_100"));
     suite.push(bords_du_pont("bords_100"));
@@ -841,10 +842,10 @@ fn le_pont_rend_les_nombres_de_l_essai_au_bit_pres() {
 
     // Les états de la graine 1, figés sur la suite native.
     assert_eq!(valeurs_de(&native, "etat_0")[..8].join(","), "0,100,16,16,16,0,0,0000000000000000");
-    assert_eq!(valeurs_de(&native, "etat_65")[6], "1", "au pas 65, la plaque du bas seule");
-    assert_eq!(valeurs_de(&native, "etat_66")[6], "3", "au pas 66, les deux plaques");
+    assert_eq!(valeurs_de(&native, "etat_64")[6], "1", "au pas 64, la plaque du bas seule");
+    assert_eq!(valeurs_de(&native, "etat_65")[6], "3", "au pas 65, les deux plaques");
     let etat_100 = valeurs_de(&native, "etat_100");
-    assert_eq!(etat_100[5], "25548", "les segments de la graine 1 au pas 100");
+    assert_eq!(etat_100[5], "41656", "les segments de la graine 1 au pas 100");
     let empreinte = lire("references", "colonie-piece.empreinte");
     assert_eq!(etat_100[8], empreinte.trim(), "l'empreinte du pas 100 est celle de references/colonie-piece.empreinte");
 
@@ -859,15 +860,15 @@ fn le_pont_rend_les_nombres_de_l_essai_au_bit_pres() {
     // L'essai du pas 100 : elle traverse.
     let essai_100 = valeurs_de(&native, "essai_100");
     assert_eq!(essai_100[..2].join(","), "1,1");
-    assert_eq!(essai_100[4..10].join(","), "20805,22806,1424,1925,1997,2543424");
+    assert_eq!(essai_100[4..10].join(","), "37799,42629,3861,2995,4759,5121543");
     let raideur = de_bits(&essai_100[2]);
     assert_eq!(raideur.to_bits(), RAIDEUR_DE_LA_PIECE.to_bits(), "K au bit");
-    assert!((raideur - 8.288874017).abs() < 1e-6, "K = {raideur}");
+    assert!((raideur - 28.252724483).abs() < 1e-6, "K = {raideur}");
     assert_eq!(essai_100[3], bits(raideur / 7.0), "les newtons sont K / 7");
     let effort_max = de_bits(&essai_100[10]);
     assert!((effort_max - EFFORT_MAX_DE_LA_PIECE).abs() < 1e-9, "l'effort max = {effort_max}");
 
-    // Après la suite : la graine 1 touche les deux plaques au pas 66.
+    // Après la suite : la graine 1 touche les deux plaques au pas 65.
     assert_eq!(mycelium_colonie_choisir(9), 1);
     mycelium_colonie_demarrer(1);
     let mut pas = 0;
@@ -876,7 +877,7 @@ fn le_pont_rend_les_nombres_de_l_essai_au_bit_pres() {
         pas += 1;
     }
     assert_eq!(mycelium_colonie_plaques_touchees(), 3, "la graine 1 touche les deux plaques");
-    assert_eq!(pas, 66, "le premier contact de la graine 1 est au pas 66");
+    assert_eq!(pas, 65, "le premier contact de la graine 1 est au pas 65");
 }
 
 #[test]
@@ -920,23 +921,23 @@ fn chaque_issue_a_son_code_et_l_essai_ses_choix() {
 #[cfg_attr(not(feature = "etape-31"), ignore)]
 fn le_premier_contact_des_quarante_graines() {
     const ATTENDU: [u32; 40] = [
-        66, 59, 62, 61, 0, 48, 66, 54, 0, 64, 52, 63, 56, 80, 49, 56, 78, 89, 51, 68, 0, 47, 48, 57, 0, 50, 66, 63, 50,
-        66, 52, 45, 86, 0, 65, 47, 52, 47, 0, 0,
+        65, 58, 56, 53, 77, 47, 65, 48, 67, 57, 60, 57, 56, 68, 50, 50, 54, 55, 52, 66, 56, 47, 48, 56, 65, 50, 57, 69,
+        53, 59, 49, 46, 53, 68, 53, 47, 52, 46, 54, 58,
     ];
+    /// Une graine avec laquelle la pièce ne touche pas ses deux plaques (`references/choix-piece.txt`).
+    const EN_ECHEC: u64 = 5_014_372;
     let scenario = scenario_de_la_piece();
-    let mut premiers = Vec::new();
-    for graine in 1_u64..=40 {
+    let premier_contact = |graine: u64| {
         let mut colonie = Colonie3d::nouvelle(&scenario, graine).expect("la colonie de la pièce naît");
-        let mut premier = 0;
         for pas in 1..=100 {
             colonie.avancer_n(1);
             if plaques_touchees_de(&colonie) == 3 {
-                premier = pas;
-                break;
+                return (pas, colonie);
             }
         }
-        premiers.push(premier);
-    }
+        (0, colonie)
+    };
+    let premiers: Vec<u32> = (1_u64..=40).map(|graine| premier_contact(graine).0).collect();
     assert_eq!(premiers, ATTENDU, "les premiers contacts des graines 1 à 40");
     // Les graines écartées du nuage sont exactement celles qui ne touchent jamais les deux plaques.
     let (_, ecartees) = lire_nuage_natif();
@@ -944,8 +945,16 @@ fn le_premier_contact_des_quarante_graines() {
     graines_ecartees.sort_unstable();
     let sans_contact: Vec<u32> =
         (1_u64..=40).filter(|&graine| premiers[(graine - 1) as usize] == 0).map(|graine| graine as u32).collect();
-    assert_eq!(sans_contact, [5, 9, 21, 25, 34, 39, 40]);
+    assert!(sans_contact.is_empty(), "les 40 graines touchent les deux plaques, sauf {sans_contact:?}");
     assert_eq!(graines_ecartees, sans_contact, "les graines écartées de references/nuage-piece.txt");
+    // Une graine qui ne les touche pas : la même règle la voit, et l'essai ne relie rien.
+    let (premier, colonie) = premier_contact(EN_ECHEC);
+    assert_eq!((premier, colonie.temps()), (0, 100), "graine {EN_ECHEC} : jouée jusqu'au bout sans toucher les deux");
+    assert_eq!(
+        code_natif(&ecraser(&colonie, HYPHE, 1, 1.0)),
+        2,
+        "graine {EN_ECHEC} : l'essai ne relie pas les plaques"
+    );
 }
 
 #[test]
@@ -977,7 +986,7 @@ fn toucher_les_deux_plaques_annonce_l_essai() {
         }
     }
     // Le premier contact de quatre graines, et le pas d'avant : 1 au contact, 2 avant.
-    for (graine, contact) in [(1, 66), (14, 80), (18, 89), (33, 86)] {
+    for (graine, contact) in [(1, 65), (14, 68), (18, 55), (33, 53)] {
         let (touchees, resultat) = essai_de_la_graine(graine, contact - 1);
         assert_ne!(
             touchees, 3,

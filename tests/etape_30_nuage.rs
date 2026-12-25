@@ -20,9 +20,13 @@ fn hyphes(liste: &[&[(f64, f64, f64)]]) -> Vec<Segment3d> {
     segments
 }
 
-/// La colonie de `scenarios/colonie-piece.txt` à cette graine, avancée de `pas`.
+/// La pièce de l'étape 30 (`scenarios/colonie-piece.txt`) à cette graine, avancée de `pas`, telle qu'elle poussait avant que
+/// le bord du cube soit un mur (étape 36) : la même scène à `thigmotropisme 0`, où une pointe attend au bord. Ce que ce
+/// fichier juge, c'est le nuage, pas la scène : ses nombres figés restent ceux de l'étape 30.
 fn piece(graine: u64, pas: u32) -> Colonie3d {
     let texte = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/scenarios/colonie-piece.txt")).unwrap();
+    assert_eq!(texte.lines().filter(|ligne| *ligne == "thigmotropisme 35").count(), 1, "la ligne à éteindre");
+    let texte = texte.replace("\nthigmotropisme 35\n", "\nthigmotropisme 0\n");
     let scenario = lire_scenario_colonie3d(&texte).unwrap();
     let mut colonie = Colonie3d::nouvelle(&scenario, graine).unwrap();
     colonie.avancer_n(pas);

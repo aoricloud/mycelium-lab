@@ -2040,7 +2040,8 @@ la marche d'un apex, le pas tiré du substrat, la consommation et la ramificatio
       `cout · longueur > s` ;
    3. il calcule l'arrivée `x + longueur · d.x()`, et de même en `y` et `z` ;
    4. si la longueur est nulle ou si l'arrivée sort du cube, il reste sur place avec sa nouvelle direction, sans
-      consommer, sans laisser de segment, sans se ramifier et sans tirer davantage ;
+      consommer, sans laisser de segment, sans se ramifier et sans tirer davantage (depuis l'étape 36, une arrivée hors
+      du cube n'est plus traitée ainsi qu'à `thigmotropisme 0`, le cas des deux scènes de cette étape) ;
    5. sinon il retire `cout · longueur` de sa case de départ, laisse un segment du départ à l'arrivée et s'y déplace ;
    6. si `intervalle` est fini, il tire un `f64` ; s'il est inférieur à `1 / intervalle`, il tire un `phi` de 0 à 359
       et un apex neuf, actif, d'identifiant suivant, naît à l'arrivée dans la direction `direction.tourner(angle, phi)` ;
@@ -2106,7 +2107,8 @@ sont ceux des tests.
   de la forme ;
 - les empreintes et les comptes sont ceux de la graine 1 ;
 - aucune pointe ne meurt : au bord du cube ou dans une case vide (`s ≤ 0`), elle reste sur place et réessaie au pas
-  suivant, avec sa nouvelle direction.
+  suivant, avec sa nouvelle direction. Dans une scène qui a un thigmotropisme, le bord du cube est un mur depuis l'étape
+  36 : une pointe peut s'y arrêter.
 
 # Le chimiotropisme en volume (étape 22, marche 2 de la 3D)
 
@@ -2232,8 +2234,8 @@ table de l'étape 1 :
 
 - `α < a` : la pointe **longe**. Elle prend `g`, la projection de `d` sur le plan de la face (la composante `d_n`
   remplacée par `0.0`, puis normée), garde en mémoire `(cap, g)` (`cap` est sa direction `d` de ce pas), et refait son
-  pas dans la direction `g`, avec la même longueur. Si ce pas sort du cube, elle reste là, direction `g`, et perd sa
-  mémoire ; s'il touche encore (coin concave), c'est un arrêt contre la seconde face.
+  pas dans la direction `g`, avec la même longueur. Si ce pas touche encore (un coin concave : un obstacle ou, depuis
+  l'étape 36, le bord du cube), c'est un arrêt contre la seconde face.
 - `α ≥ a` : elle **s'arrête et se partage en deux pointes**. Elle devient inactive, perd sa mémoire et ne laisse pas de
   segment ; avec `p` la projection de `d` sur le plan de la face, pour `+p` puis `−p`, une pointe neuve, active et sans
   mémoire, naît à sa position si un pas plein (`pas`) dans cette direction est libre ; chaque naissance est une
@@ -2250,8 +2252,9 @@ mémoire, elle ne subit pas le chimiotropisme.
 
 À `thigmotropisme 0` (le défaut, la ligne absente), rien de tout cela : une pointe dont le pas touche un obstacle reste
 où elle est, avec sa nouvelle direction, sans mémoire, sans segment et sans tirage de plus, et retente au pas suivant.
-Sans obstacle, l'étape du contact ne lit rien, aucun apex n'a de mémoire, et le pas est celui de l'étape 22, bit pour
-bit.
+Sans obstacle, et tant qu'aucun pas ne sort du cube, l'étape du contact ne lit rien, aucun apex n'a de mémoire, et le pas
+est celui de l'étape 22, bit pour bit. Depuis l'étape 36, le bord du cube est un mur : un pas qui en sort est un contact,
+avec ou sans obstacle (sections des étapes 34 et 36).
 
 Le gradient en volume (`gradient_3d`) lit les six voisines de la case par différences centrées,
 `((v(x+1) − v(x−1)) · 0,5, …)`, la soustraction d'abord. Une voisine hors du cube vaut la case elle-même ; une voisine
@@ -2285,8 +2288,8 @@ collaborateurs ni Amanatides et Woo ne décrivent ce passage ; rien ici ne le pu
 Dix groupes, dans `tests/etape_23_mur3d.rs` :
 
 - les empreintes de `colonie-mur`, graine 1 : au temps 0, après 1 et après 10 pas (trois valeurs écrites dans le test),
-  puis à la fin de sa durée, l'empreinte de son fichier (`colonie-mur.empreinte`) ; et les comptes de la fin : 3 227
-  segments, 319 ramifications et 298 pointes actives ;
+  puis à la fin de sa durée, l'empreinte de son fichier (`colonie-mur.empreinte`) ; et les comptes de la fin : 5 052
+  segments, 532 ramifications et 492 pointes actives (3 227, 319 et 298 avant l'étape 36) ;
 - sans obstacle ni thigmotropisme, rien ne change : `colonie-cube`, `colonie-goutte` et `colonie-chimio` gardent
   l'empreinte de leur fichier, et une ligne `bloc`, quelle que soit sa forme, reste refusée (`BlocRefuse`, avec son
   numéro de ligne) ;
@@ -2490,9 +2493,9 @@ Une **soudure** est le point où une pointe s'est anastomosée : l'arrivée du s
 son anastomose. La colonie ne garde que leur nombre ; la vitrine les relève en avançant pas par pas, chaque pas à la
 fois (`avancer_n` est `n` appels à `avancer`). Après chaque pas, chaque segment laissé pendant ce pas, dans l'ordre des
 segments, dont l'apex est devenu inactif, donne une soudure à son arrivée. La règle est exacte : un apex laisse au plus
-un segment par pas ; il n'en laisse aucun quand il s'arrête contre un obstacle ; après son segment, seule l'anastomose
-peut le rendre inactif, et une pointe née pendant le pas n'agit qu'au suivant. Il y a donc toujours autant de soudures
-que d'anastomoses, dans l'ordre où elles sont arrivées.
+un segment par pas ; il n'en laisse aucun quand il s'arrête contre un obstacle ou contre le bord du cube ; après son
+segment, seule l'anastomose peut le rendre inactif, et une pointe née pendant le pas n'agit qu'au suivant. Il y a donc
+toujours autant de soudures que d'anastomoses, dans l'ordre où elles sont arrivées.
 
 La page dessine chaque obstacle en pavé translucide, de la case `x0` à la case `x1` et de même en `y` et `z`, bornes
 comprises ; chaque soudure est un point magenta, qui ne paraît que quand le pas de son anastomose a fini de pousser ;
@@ -2502,7 +2505,8 @@ scène en a.
 ## La référence
 
 Aucune : c'est un affichage. Les scènes 2, 3 et 4 sont celles des étapes 22 à 24, inchangées ; les scènes 0 et 1,
-celles de l'étape 20, le sont aussi. La page ne calcule rien : elle lit le module et dessine.
+celles de l'étape 20, le sont aussi (la scène 3 pousse autrement depuis l'étape 36, son scénario est le même). La page ne
+calcule rien : elle lit le module et dessine.
 
 ## Ce que les tests vérifient
 
@@ -2548,9 +2552,9 @@ s'y nourrit ; avec la graine 1, elle laisse quatre fois plus de filaments que sa
 
 La scène 3, « Un mur percé d'une fenêtre », a un mur de deux cases d'épaisseur qui coupe le cube, percé en son centre
 d'une fenêtre de 4 × 4 cases ; la spore est d'un côté, une goutte de l'autre, qui ne diffuse que par la fenêtre ; une
-pointe qui touche le mur sous moins de 35 degrés le longe, plus de face elle s'arrête et jusqu'à deux pointes repartent
-le long du mur. Le mur est le pavé translucide — quatre pavés, en vérité, qui laissent la fenêtre ouverte — et sa
-légende paraît ; les soudures restent absentes.
+pointe qui touche le mur (ou, depuis l'étape 36, le bord du cube) sous moins de 35 degrés le longe, plus de face elle
+s'arrête et jusqu'à deux pointes repartent le long. Le mur est le pavé translucide — quatre pavés, en vérité, qui
+laissent la fenêtre ouverte — et sa légende paraît ; les soudures restent absentes.
 
 La scène 4, « Des filaments qui se soudent », a la nourriture partout et une règle de plus : une pointe qui arrive à
 une demi-case au plus d'un filament laissé par une autre pointe il y a 10 pas ou plus s'y soude et cesse de pousser
@@ -2569,10 +2573,11 @@ nourriture restante ; à la fin de la scène, l'empreinte s'affiche et le verdic
   lieu ;
 - à chaque démarrage, la page joue une fois la scène entière sans rien dessiner, pour réserver ses tampons à la taille
   finale, puis repart du pas 0 avec la même graine, donc à l'identique ;
-- le passage par la fenêtre et les anastomoses dépendent beaucoup de la graine, mesuré par le pilote : scène du mur,
-  graines 1 à 20, de 0 % (graine 3) à 66,5 % (graine 17) des segments dont l'arrivée est au-delà du mur (`x ≥ 18`),
-  7,4 % à la graine 1 ; scène de l'anastomose, graines 1 à 10, de 0 (graines 2 et 5) à 235 (graine 8) anastomoses, 86 à
-  la graine 1. Ces nombres sont des mesures du pilote ; les tests ne fixent que la graine 1.
+- le passage par la fenêtre et les anastomoses dépendent beaucoup de la graine : scène du mur, graines 1 à 20, de 0,4 %
+  (graine 12) à 72,5 % (graine 17) des segments dont l'arrivée est au-delà du mur (`x ≥ 18`), 19,3 % à la graine 1, et
+  aucun à la graine 38 (mesuré à l'étape 36, le bord du cube étant un mur ; à l'étape 25, de 0 à 66,5 %, et 7,4 % à la
+  graine 1) ; scène de l'anastomose, graines 1 à 10, de 0 (graines 2 et 5) à 235 (graine 8) anastomoses, 86 à la graine 1.
+  Les tests ne fixent que la graine 1 ; pour la scène du mur, ceux de l'étape 36 refont aussi les graines 2 à 20 et la 38.
 
 # Le moule en volume (étape 26, marche 3 de la 3D)
 
@@ -2929,14 +2934,14 @@ paraît, et il n'y a ni pavé d'obstacle ni légende du mur.
 
 # Le solveur creux et les poutres en volume (étape 29, marche 4 de la 3D)
 
-La marche 4 de la 3D calcule la **raideur d'une colonie en volume**. Une colonie a jusqu'à 120 000 inconnues (20 000
-nœuds, six degrés de liberté chacun) ; le solveur plein de `systeme` range `n²` nombres et coûte `n³/3` opérations : il est
-borné à quelques milliers d'inconnues. Mais une colonie est **un arbre plus quelques ponts**, et un arbre éliminé feuilles
-d'abord ne remplit rien : sa factorisation garde les termes de sa matrice. L'étape ajoute donc deux modules, le **solveur
-creux** (`src/creux.rs`) et les **poutres en volume** (`src/poutres3d.rs`), qui posent le calcul sur un réseau abstrait.
-**Rien n'est relié à la colonie** : le noyau ne connaît ni l'un ni l'autre, et la page ne montre encore rien de cette
-étape. C'est le modèle d'**Euler-Bernoulli**, linéaire, en petits déplacements : **le banc ne prédit pas la résistance
-d'un vrai matériau**.
+La marche 4 de la 3D calcule la **raideur d'une colonie en volume**. Une colonie avait alors jusqu'à 120 000 inconnues
+(20 000 nœuds, six degrés de liberté chacun ; plus du double depuis l'étape 36) ; le solveur plein de `systeme` range `n²`
+nombres et coûte `n³/3` opérations : il est borné à quelques milliers d'inconnues. Mais une colonie est **un arbre plus
+quelques ponts**, et un arbre éliminé feuilles d'abord ne remplit rien : sa factorisation garde les termes de sa matrice.
+L'étape ajoute donc deux modules, le **solveur creux** (`src/creux.rs`) et les **poutres en volume** (`src/poutres3d.rs`),
+qui posent le calcul sur un réseau abstrait. **Rien n'est relié à la colonie** : le noyau ne connaît ni l'un ni l'autre, et
+la page n'en montre rien (à cette étape ; l'étape 30 le relie à la colonie, l'étape 31 le met sur la page). C'est le modèle
+d'**Euler-Bernoulli**, linéaire, en petits déplacements : **le banc ne prédit pas la résistance d'un vrai matériau**.
 
 ## Les nombres, et leur statut
 
@@ -3129,12 +3134,12 @@ les rejouent pas.
 **Ce nombre dépend du choix des plaques et de la règle de contact.** L'étape relie enfin la colonie en volume au solveur de
 l'étape 29. Elle tire d'une colonie simulée (`Colonie3d`) un **réseau de poutres en volume** (`src/ecrasement.rs`), pose la
 colonie **entre deux plaques** (une couche de cases au plancher, une au plafond), pousse celle du haut vers le bas et lit la
-**raideur** `K` : la force qu'il faut pour un déplacement donné. Puis (`src/nuage3d.rs`) elle lit, pour beaucoup de colonies,
-la **densité** et la **raideur**, et ajuste une droite en log-log, comme l'étape 17. **C'est un modèle à nous, pas une
-reproduction** : **aucune raideur de colonie n'est publiée** à cette échelle
-(une colonie seule ; voir l'étape 15), il n'y a rien à reproduire, et le banc **ne prédit pas la
-résistance d'un vrai matériau**. Les raideurs d'hyphe sont celles que l'appelant donne (`HYPHE`), les mêmes pour toutes les
-poutres. Le noyau ne change pas : il ne connaît ni l'écrasement ni le nuage en volume. La page ne montre pas encore la pièce.
+**raideur** `K` : la force qu'il faut pour un déplacement donné. Puis (`src/nuage3d.rs`) elle lit, pour beaucoup de
+colonies, la **densité** et la **raideur**, et ajuste une droite en log-log, comme l'étape 17. **C'est un modèle à nous, pas
+une reproduction** : **aucune raideur de colonie n'est publiée** à cette échelle (une colonie seule ; voir l'étape 15), il
+n'y a rien à reproduire, et le banc **ne prédit pas la résistance d'un vrai matériau**. Les raideurs d'hyphe sont celles que
+l'appelant donne (`HYPHE`), les mêmes pour toutes les poutres. Le noyau ne change pas : il ne connaît ni l'écrasement ni le
+nuage en volume. À cette étape, la page ne montrait pas la pièce.
 
 ## Les nombres, et leur statut
 
@@ -3223,36 +3228,42 @@ duree 100
 - **`spore 8 8 0`** : la spore est posée **au plancher**, au milieu : la colonie pousse vers le plafond, et c'est ce qui lui
   permet de relier les deux plaques.
 - **`substrat`, `croissance`, `couplage`** : la croissance et le couplage de `colonie-cube`.
-- **`thigmotropisme 35`** : celui de `colonie-mur` (sans obstacle, il ne change pas la croissance, seulement l'écriture
-  canonique).
+- **`thigmotropisme 35`** : celui de `colonie-mur`. Depuis l'étape 36, le bord du cube est un mur, et une pointe qui le touche
+  le longe, ou s'y arrête et se partage ; avant, sans obstacle, cette ligne ne changeait pas la croissance.
 - **`anastomose 0.5 10`** : celle de `colonie-anastomose` ; **l'anastomose ferme des boucles** dans le réseau : ses ponts
   sont les seules boucles du réseau de poutres, et la règle de contact pèse sur `K` (voir les mesures).
 - **`duree 100`** : 100 pas, un **choix**.
 
-À la graine 1, au pas 100 : 25 548 segments, 3 947 ramifications, 2 008 anastomoses (comptés par les tests).
+À la graine 1, au pas 100 : 41 656 segments, 7 228 ramifications, 5 149 anastomoses (comptés par les tests ; 25 548, 3 947 et
+2 008 avant l'étape 36).
 
 ## Les mesures
 
-Mesuré par le prototype, sur un PC Windows, en `--release`, **pendant que d'autres calculs tournaient** : les temps et les
-mémoires sont des **ordres de grandeur**. Statut : **mesuré**, pas une référence.
+**Refaites à l'étape 36**, le 25/12/2026, avec le bord du cube pour mur et le calcul de l'étape 35 ; entre parenthèses,
+celles de l'étape 30, où une pointe attendait au bord. Sur un PC Windows, en `--release`. Statut : **mesuré**, pas une
+référence ; le temps et la mémoire sont des **ordres de grandeur**.
 
-- **La traversée.** Graines 1 à 40, au pas 100 : 33 colonies traversent, chacune par au moins 338 nœuds dans la plaque du
-  haut et 30 dans celle du bas ; **aucune n'est refusée**.
-- **La raideur.** `K` va de 0,150 à 19,8 µN par case, de médiane 12,9 µN par case, soit 1,85 N/m. La graine 1 : `K` =
-  8,288874017 µN par case, **rejoué identique sous Linux** ; les tests la figent à 1e-6 près, avec les bits de la solution.
-  Pour cette colonie : 26 090 nœuds au réseau entier, 20 805 après l'élagage, 1 997 ponts, 1 424 nœuds tenus et 1 925 poussés.
-- **Le temps et la mémoire.** Pour les graines 1 à 4, la chaîne entière (simulation, réseau, calcul) prend de 0,7 à 1,6 s et
-  de 170 à 250 Mo.
-- **La précision.** Le plus petit mode du système est d'au moins 1,6e-10 au pas 100 (160 fois le seuil de 1e-12). Deux ordres
-  d'élimination rendent `K` à 2,9e-9 près (huit chiffres).
+- **La traversée.** Graines 1 à 40, au pas 100 : les 40 colonies traversent, chacune par au moins 1 534 nœuds dans la plaque du
+  haut et 2 193 dans celle du bas (33 colonies ; 338 et 30) ; **aucune n'est refusée**.
+- **La raideur.** `K` va de 12,0 à 44,2 µN par case, de médiane 27,6 µN par case, soit 3,95 N/m (de 0,150 à 19,8 ; 12,9). La
+  graine 1 : `K` = 28,252724483 µN par case, **rejoué identique sous Linux** (8,288874017) ; les tests la figent à 1e-6
+  près, avec les bits de la solution. Pour cette colonie : 40 818 nœuds au réseau entier, 37 799 après l'élagage, 4 759
+  ponts, 3 861 nœuds tenus et 2 995 poussés.
+- **Le temps et la mémoire.** Pour les graines 1 à 4, la chaîne entière (simulation, réseau, calcul) prend de 1,0 à 1,2 s et de
+  150 à 177 Mo (de 0,7 à 1,6 s, et de 170 à 250 Mo).
+- **La précision.** Le plus petit mode du système est d'au moins 8,5e-11 au pas 100 (85 fois le seuil de 1e-12 ; 1,6e-10). Deux
+  ordres d'élimination rendent `K` à 1,2e-9 près au plus, sur ces 40 colonies (huit chiffres).
 - **Les sensibilités** (médiane des colonies, au pas 100) :
-  - `ν` de 0 à 0,5 change `K` de +2,7 % à −1,5 % ;
-  - des plaques de deux couches l'élèvent de 30 % ;
-  - **les ponts d'anastomose le multiplient par 13** (de 1,9 à 32) : **la règle de contact pèse plus que tout le reste.**
-- **Le nuage** (graines 1 à 40, pas 60 à 140 : 282 points, 78 colonies qui ne traversent pas) : en log-log, **une pente de
-  2,32 et un `R²` de 0,934 avec les ponts** ; **1,25 et 0,595 sans eux**. La pente 2 des mousses ouvertes (Gibson et Ashby,
-  de seconde main à l'étape 17) est un **repère**, pas une cible : rien n'est réglé pour l'approcher. Les points d'une même
-  graine sont corrélés (la même colonie à des âges différents), et le `R²` ne dit donc pas la précision d'une pente.
+  - `ν` de 0 à 0,5 change `K` de +2,2 % à −1,2 % (+2,7 et −1,5) ;
+  - des plaques de deux couches l'élèvent de 32 % (30) ;
+  - **les ponts d'anastomose le multiplient par 13** (de 4,5 à 47 selon la colonie ; de 1,9 à 32) : **la règle de contact pèse
+    plus que tout le reste.**
+- **Le nuage** (graines 1 à 40, pas 60 à 140 : 350 points, 10 colonies qui ne traversent pas) : en log-log, **une pente de
+  1,66 et un `R²` de 0,712 avec les ponts** ; **0,82 et 0,191 sans eux** (2,32 et 0,934 ; 1,25 et 0,595, sur 282 points). À
+  partir du pas 110, les colonies finissent toutes à peu près à la même densité : la pente dit moins qu'avant. La pente 2
+  des mousses ouvertes (Gibson et Ashby, de seconde main à l'étape 17) est un **repère**, pas une cible : rien n'est réglé
+  pour l'approcher. Les points d'une même graine sont corrélés (la même colonie à des âges différents), et le `R²` ne dit
+  donc pas la précision d'une pente.
 
 ## Les cas exacts
 
@@ -3281,8 +3292,9 @@ L'aperçu `apercus/etape-30-piece-cote.png` (`cargo run --release --example aper
 pas 100, écrasée entre ses deux plaques (une couche chacune, déplacement 1), vue de côté (256 × 256 pixels). Les deux
 plaques sont en gris clair, le plancher en bas et le plafond en haut ; entre elles, le réseau élagué, chaque poutre colorée
 selon son effort normal : du gris au bleu si elle est comprimée, du gris au rouge si elle est tirée. Presque toutes les
-poutres restent grises. Les bleues, comprimées, sont peu nombreuses, longues et à peu près verticales, d'une plaque à l'autre ;
-les rouges, tirées, plus pâles, sont plus courtes et à peu près horizontales : **l'effort passe par quelques chemins**.
+poutres restent grises. Les bleues, comprimées, sont longues, verticales ou penchées, d'une plaque à l'autre, les plus chargées
+au-dessus de la spore et le long des faces du cube ; les rouges, tirées, se voient à peine : **l'effort passe par quelques
+chemins**.
 
 Pour les mesures, `examples/mesure_ecrasement.rs` : `cargo run --release --example mesure_ecrasement -- une 1 100` écrit les
 nombres d'une graine à un pas (les autres commandes de l'exemple sont `campagne`, `regles`, `poisson`, `nuage` et
@@ -3299,13 +3311,14 @@ nombres d'une graine à un pas (les autres commandes de l'exemple sont `campagne
   `COURT`) ; les plaques (neuf cotes, des plaques de deux couches, deux plaques refusées) ; deux plaques pour un même nœud
   fondu, refusées ; l'hyphe du banc (`HYPHE` au bit près) et les unités.
 - **`etape_30_colonie.rs`** (la pièce) : la scène (ses lignes, l'empreinte de `references/`, les comptes de la graine 1) ; la
-  raideur de la graine 1 (`K` = 8,288874017 à 1e-6 près, le plus petit mode) et **les bits** de son réseau et de sa solution,
+  raideur de la graine 1 (`K` = 28,252724483 à 1e-6 près, le plus petit mode) et **les bits** de son réseau et de sa solution,
   par une empreinte ; les contacts rejoués sont les anastomoses du noyau (graines 1 à 12, trois pas chacune), **et les
   cibles celles d'un parcours de tous les segments** ; la règle de l'obstacle (mille obstacles : sans elle, le rejeu diffère
   du noyau pour 3 graines sur 4) ; sans fonte, une colonie de 3 015 nœuds est un mécanisme, fondue elle se résout (3 011 nœuds,
   un arbre sans remplissage, huit ponts qui la raidissent) ; l'élagage ne change pas la raideur et relève le plus petit mode
   (17 251 nœuds, 4 722 après) ; `ecraser` est la chaîne à la main, selon l'épaisseur des plaques (une et deux couches), et une
-  traction rend la même raideur.
+  traction rend la même raideur. Ces trois derniers jugent le calcul, pas la scène : ils gardent la colonie de l'étape 30, celle
+  de la même scène à `thigmotropisme 0`.
 - **`etape_30_invariants.rs`** (deux dessins à la main, trois colonies simulées) : l'équilibre des forces et des moments, un
   nœud libre sans réaction, l'énergie `½ K` et la somme de celle des poutres ; `K` ne dépend pas de `delta` (une traction
   comprise) ; `EA`, `EI` et `GJ` fois 3 donnent `K` fois 3 ; l'élagage ne change ni la raideur ni les plaques et se fait
@@ -3314,19 +3327,20 @@ nombres d'une graine à un pas (les autres commandes de l'exemple sont `campagne
   rien ne relie, ont `K = 0` ; les raisons du nuage ; le noyau qui ne connaît ni `ecrasement` ni `nuage3d`.
 - **`etape_30_nuage.rs`** : la densité par case libre (les cas limites : une case bloquée, hors de la boîte, la face haute),
   l'ordre des cases de la cavité (`x` puis `y` puis `z`), un point ou une raison, **jamais rien** (seize colonies écartées,
-  leurs raisons et leurs comptes, dont la somme est le nombre de colonies) ; la droite d'un nuage fait à la main (`K = 3 ρ²` :
-  pente 2, `R²` = 1, dans les deux ordres) ; un petit nuage simulé (graines 1 à 8, pas 70 et 90 : 14 points, 2 colonies qui
-  ne traversent pas, pente 2,0611 et `R²` 0,9194 à 1e-6 près, **figés comme une non-régression, jamais comme une cible**) ;
-  les paires sont les points dans leur ordre.
+  leurs raisons et leurs comptes, dont la somme est le nombre de colonies) ; la droite d'un nuage fait à la main
+  (`K = 3 ρ²` : pente 2, `R²` = 1, dans les deux ordres) ; un petit nuage simulé (les colonies de l'étape 30, à
+  `thigmotropisme 0`, graines 1 à 8, pas 70 et 90 : 14 points, 2 colonies qui ne traversent pas, pente 2,0611 et `R²` 0,9194
+  à 1e-6 près, **figés comme une non-régression, jamais comme une cible**) ; les paires sont les points dans leur ordre.
 - **`etape_30_modele.rs`** : cette section.
 
 ## Ce que les tests ne vérifient pas
 
 - Que la raideur de la pièce ressemble à celle d'un vrai mycélium : rien ne la compare à une mesure.
-- Les mesures du pilote (les 40 graines, le nuage de 282 points, les sensibilités, les temps et les mémoires) : elles ne sont
+- Les mesures du pilote (les 40 graines, le nuage de 350 points, les sensibilités, les temps et les mémoires) : elles ne sont
   pas rejouées ; seul l'exemple les calcule.
-- Windows : les bits de la graine 1 sont ceux de Linux et du prototype ; la CI le dira.
-- La page : rien de cette étape n'y est, et la pièce n'y est pas montrée.
+- Linux et Windows, au-delà de la graine 1 : pour elle, `K` et les bits de toute la solution y sont les mêmes (la suite passe
+  sur les deux).
+- La page : à cette étape, rien n'y était, et la pièce n'y était pas montrée.
 - Le rejeu des contacts après un changement du noyau : il **copie** la règle du noyau ; les tests le comparent au noyau sur
   les scénarios cités seulement.
 - Les nombres d'une colonie simulée (`K` de la graine 1, la pente du petit nuage) : ce sont ceux que ce code rend, ils figent
@@ -3337,19 +3351,19 @@ nombres d'une graine à un pas (les autres commandes de l'exemple sont `campagne
 - **La règle de contact décide de `K`, et n'est pas une mesure.** Les ponts d'anastomose multiplient `K` par 13 : une vraie
   anastomose fond les parois, et rien ne dit qu'elle est aussi raide qu'une poutre de mêmes `EA`, `EI` et `GJ`. Un nombre
   de cette étape dit ce que fait cette règle, pas ce que fait un mycélium.
-- **Le nombre dépend de l'épaisseur des plaques** (une couche : un choix) : deux couches élèvent `K` de 30 % (médiane).
+- **Le nombre dépend de l'épaisseur des plaques** (une couche : un choix) : deux couches élèvent `K` de 32 % (médiane).
 - **Un modèle à nous, pas une raideur de matériau.** `EA`, `EI` et `GJ` sont uniformes ; `GJ` est un choix sans source lue ;
   Euler-Bernoulli pour des poutres trapues, sans cisaillement ; petits déplacements, comportement linéaire.
-- **Le plafond du solveur creux.** Au pas 100, 14 graines sur 40 demandent plus de 4 millions de termes de `L` (jusqu'à
-  4,67 millions) : **la page devra en tenir compte.** Le plafond est de 20 000 000.
+- **Le plafond du solveur creux.** Au pas 100, 37 graines sur 40 demandent plus de 4 millions de termes de `L` (jusqu'à 5,63
+  millions ; à l'étape 30, 14 graines, jusqu'à 4,67) : la page en tient compte (étapes 31 et 35). Le plafond est de 20 000 000.
 - **La mémoire est surtout l'assemblage des poutres**, pas la factorisation (étape 29) : c'était vrai jusqu'à l'étape 35,
   qui n'en garde plus la liste des termes.
-- **Deux graines (21 et 34) gardent une pointe posée au plancher qui n'avance plus** : c'est le noyau de l'étape 20, pas cette
-  étape, et elle n'y change rien.
+- À l'étape 30, deux graines (21 et 34) gardaient une pointe posée au plancher qui n'avançait plus : elle attendait au bord du
+  cube. Depuis qu'il est un mur, elles traversent.
 - **Les points d'une même graine sont corrélés** : une pente de nuage n'a pas la précision que son `R²` laisse croire ; la
   pente 2 est un repère, pas une cible.
-- **Les mesures** viennent d'un PC Windows, en `--release`, pendant que d'autres calculs tournaient : un ordre de grandeur.
-- **La page ne montre pas encore la pièce.**
+- **Les mesures** viennent d'un PC Windows, en `--release`, une fois chacune : un ordre de grandeur.
+- **À cette étape, la page ne montrait pas la pièce** : elle la montre depuis l'étape 31.
 
 # La pièce écrasée sur la page (étape 31, marche 4 de la 3D)
 
@@ -3413,7 +3427,7 @@ vérifie, **un dessin**.
 |---|---|---|
 | La raideur (µN par case et N/m), les comptes (nœuds tenus et poussés, poutres, ponts), le plus grand effort, les déplacements et les efforts du dessin | le module, au bit près des tests natifs et sous Node | **calculé** |
 | Le nuage (ses 40 lignes), sa pente, son `R²`, le facteur des ponts | le module, refait par les tests | **calculé** |
-| « pas 66 », « une case », « une couche », « 7 µm » | les textes de la page (et la couche que la page lit par `mycelium_colonie_piece_epaisseur`), prouvés par les tests | **textes de la page** |
+| « pas 65 », « une case », « une couche », « 7 µm » | les textes de la page (et la couche que la page lit par `mycelium_colonie_piece_epaisseur`), prouvés par les tests | **textes de la page** |
 | La teinte des poutres et la descente de la plaque | un dessin, sans test | **dessin** |
 | Le temps et la mémoire de l'essai | mesurés par la page, dans le navigateur | **mesuré par la page**, pas par le banc |
 
@@ -3423,19 +3437,19 @@ Vingt et un tests dans les quatre fichiers de l'étape, et celui de cette sectio
 
 - **`etape_31_pont.rs`** (quatre tests) : la suite commune, jouée par les fonctions du pont, est celle que le côté
   natif recalcule sans `vitrine_colonie3d` (ligne à ligne puis en entier), avec les nombres figés de la graine 1
-  (états, essais, premier contact au pas 66) ; les six codes d'issue et les deux choix de l'essai (`EPAISSEUR`,
-  `DELTA`) sur deux hyphes verticaux faits à la main ; le premier contact des graines 1 à 40 ; et
-  `toucher_les_deux_plaques_annonce_l_essai` : `touchees == 3` si et seulement si l'essai a des nœuds tenus et des
-  nœuds poussés, graines 1 à 4 aux pas 55, 66 et 80, et aux premiers contacts 66 (graine 1), 80 (14), 89 (18) et 86
-  (33).
+  (états, essais, premier contact au pas 65) ; les six codes d'issue et les deux choix de l'essai (`EPAISSEUR`,
+  `DELTA`) sur deux hyphes verticaux faits à la main ; le premier contact des graines 1 à 40, et une graine sans contact
+  (5 014 372) ; et `toucher_les_deux_plaques_annonce_l_essai` : `touchees == 3` si et seulement si l'essai a des nœuds
+  tenus et des nœuds poussés, graines 1 à 4 aux pas 55, 66 et 80, et aux premiers contacts 65 (graine 1), 68 (14), 55 (18)
+  et 53 (33).
 - **`etape_31_nuage.rs`** (huit tests) : l'en-tête et une ligne par graine (40) ; les graines 1 à 40 redonnent leur ligne
-  au bit près, sans l'exemple (quatre tests de dix graines) ; l'exemple écrit les mêmes lignes pour les graines 1, 5
-  et 18 ; le pont lit le nuage du fichier et en tire la droite et le facteur — 40 colonies, 33 points et 7 écartées
-  (graines 5, 9, 21, 25, 34, 39 et 40, toutes par l'issue 2), chaque champ au bit de celui du fichier, la pente
-  2,546221275103947, l'ordonnée 1,2319676612770654, le `R²` 0,909159909487475, le facteur 13,155866297188142, du plus
-  petit rapport 1,8819230627637744 au plus grand 32,00601650861064, et ce que la page en écrit (2,55 ; 0,91 ; 13 ;
-  2 ; 32) ; une ligne mal écrite est refusée à son numéro, et le facteur est la médiane (des rapports 2, 4 et 10, puis
-  4 et 7).
+  au bit près, sans l'exemple (quatre tests de dix graines) ; l'exemple écrit les mêmes lignes pour les graines 1, 5, 18
+  et 39, et une ligne `ecartee` pour la graine 5 014 372, qui ne relie pas ses plaques ; le pont lit le nuage du fichier
+  et en tire la droite et le facteur — 40 colonies, 40 points, aucune écartée, chaque champ au bit de celui du fichier, la
+  pente 4,442680360879946, l'ordonnée 0,4908068729024433, le `R²` 0,3708926367792754, le facteur 12,623782367911414, du
+  plus petit rapport 4,492673705494534 au plus grand 46,63289314255802, et ce que la page en écrit (4,44 ; 0,37 ; 13 ; 4 ;
+  47) ; une ligne mal écrite est refusée à son numéro, et le facteur est la médiane (des rapports 2, 4 et 10, puis 4 et
+  7).
 - **`etape_31_artefact.rs`** (trois tests) : la forme du module — il n'importe rien, toute exportation de fonction
   commence par `mycelium`, et les 27 fonctions nouvelles sont exportées avec leur signature ; la suite de l'étape, lue
   par Node, est chaîne pour chaîne celle du calcul natif **sans passer par `vitrine_colonie3d.rs`** (la colonie par
@@ -3446,7 +3460,7 @@ Vingt et un tests dans les quatre fichiers de l'étape, et celui de cette sectio
 - **`etape_31_page.rs`** (six tests) : le `<select id="scene">` a dix `<option>` de `"0"` à `"9"`, la dixième
   « La pièce écrasée », et le code porte l'empreinte de `references/colonie-piece.empreinte` ; les seize éléments de
   la pièce existent et sont demandés par `getElementById` ; la page dit ce que le chiffre est et n'est pas (le réseau
-  simulé, pas un vrai champignon ; une case de 7 µm ; les ponts qui la multiplient par 2 à 32) ; le fil est le seul
+  simulé, pas un vrai champignon ; une case de 7 µm ; les ponts qui la multiplient par 4 à 47) ; le fil est le seul
   `new Worker(`, c'est `new Worker("ecrasement.js")`, il n'emploie ni `fetch`, ni `import`, ni `.wasm`, et chaque nom
   `mycelium_…` qu'il emploie est une exportation du module ; la page lit ses nombres dans le module et n'écrit aucune
   valeur du prototype en dur ; les deux scripts sont du JavaScript valide (`node --check`).
@@ -3460,27 +3474,32 @@ gagnent celle de la pièce, le `<select>` a dix `<option>`, le numéro refusé p
 
 La dixième scène, « La pièce écrasée », se choisit dans le `<select>` ; la page ouvre toujours sur la scène 0. Elle
 montre les **deux plaques** en pavés translucides, la colonie qui pousse depuis le plancher, et le bouton
-« Écraser », d'abord éteint : il s'allume quand un bout de filament touche chaque plaque — avec la graine 1, au pas 66.
+« Écraser », d'abord éteint : il s'allume quand un bout de filament touche chaque plaque — avec la graine 1, au pas 65.
 Appuyer dessus arrête la croissance et lance l'essai ; le bloc dit le pas écrasé, puis la raideur en µN par case et en
 N/m, les nœuds tenus et poussés, les poutres et les nœuds, les ponts, le plus grand effort, et le temps et la mémoire
 de l'essai. La pièce élaguée remplace la colonie : chaque poutre est teintée selon son effort normal — bleu comprimée,
 rouge tirée, gris peu chargée —, la plaque du haut descend d'une case, et chaque nœud suit son déplacement calculé,
 à sa vraie taille.
 
-Le **nuage** de la page est celui de `references/nuage-piece.txt` : graines 1 à 40 au pas 100 ; **33 colonies relient
-les deux plaques, 7 non** (graines 5, 9, 21, 25, 34, 39 et 40) ; la pente est **2,546** et le `R²` **0,909** ; les ponts
-multiplient la raideur par **13,16** en médiane, de **1,88 à 32,0** selon la colonie. Ce sont les nombres que figent les
-tests de `tests/etape_31_nuage.rs`, et la page les lit dans le module : le nuage se dessine en échelle logarithmique,
-avec ses points, sa droite et, cerclé, le point de la colonie écrasée — celui de sa graine dans le nuage au bit près,
-ou un point calculé ici si sa graine ou son pas n'y est pas.
+Le **nuage** de la page est celui de `references/nuage-piece.txt`, refait à l'étape 36 avec le bord du cube pour mur :
+graines 1 à 40 au pas 100 ; **les 40 colonies relient les deux plaques** ; la pente est **4,443** et le `R²` **0,371** ; les
+ponts multiplient la raideur par **12,62** en médiane, de **4,49 à 46,6** selon la colonie. Ces densités vont de 1,53 à 1,94 :
+elles se ressemblent trop, la droite suit mal les points, et la page le dit. (À l'étape 31, 33 colonies reliaient leurs
+plaques, 7 non ; sur des densités de 0,36 à 1,82, la pente était 2,546, le `R²` 0,909, et le facteur 13,16, de 1,88 à 32,0.)
+Ce sont les nombres que figent les tests de `tests/etape_31_nuage.rs`, et la page les lit dans le module : le nuage se
+dessine en échelle logarithmique, avec ses points, sa droite et, cerclé, le point de la colonie écrasée — celui de sa graine
+dans le nuage au bit près, ou un point calculé ici si sa graine ou son pas n'y est pas.
 
-**Les mesures** : du prototype, statut **mesuré**, pas une référence. Le module passe de **268 991 octets** à la taille
-que la tâche `vitrine` de cette vague a mesurée, **418 915 octets** (`wc -c` de `docs/mycelium.wasm`). En wasm, sous Bun
-(le moteur JavaScriptCore), l'essai prend de **0,03 à 1,23 s** et la mémoire du fil monte de **24 à 263 Mo** pour les 33
-colonies qui traversent au pas 100 (graine 1 : **1,0 s** et **178 Mo**) ; Chrome et Firefox ne sont pas mesurés. Le bouton
-s'allume quand un bout de filament touche chaque plaque : sur **120 graines × 81 pas** (9 720 états) et **601 essais**,
-cela a toujours coïncidé avec un essai qui relie les plaques — **mesuré, pas prouvé** ; sinon la page dirait « ne relie
-pas les deux plaques », sans chiffre faux.
+**Les mesures** : du prototype, statut **mesuré**, pas une référence. Le module passe de **268 991 octets** à la taille que
+la tâche `vitrine` de cette vague a mesurée, **418 915 octets** (`wc -c` de `docs/mycelium.wasm`). En wasm, sous Bun (le
+moteur JavaScriptCore), l'essai prenait de **0,03 à 1,23 s** et la mémoire du fil montait de **24 à 263 Mo** pour les 33
+colonies qui traversaient au pas 100 (graine 1 : **1,0 s** et **178 Mo**) ; depuis l'étape 36, pour les 40, de **0,37 à
+1,97 s** et de **65 à 162 Mo** (graine 1, jouée la première : **1,97 s**, la plus lente, et **149 Mo**) ; Chrome et Firefox
+ne sont pas mesurés (Edge l'est, aux étapes 35 et 36). Le bouton s'allume quand un bout de filament touche chaque plaque :
+sur **120 graines × 81 pas** (9 720 états) et **601 essais**, cela a toujours coïncidé avec un essai qui relie les plaques —
+**mesuré, pas prouvé** ; sinon la page dirait « ne relie pas les deux plaques », sans chiffre faux. Depuis l'étape 36, les
+4 926 essais au pas 100 de `references/recherche-piece.txt` et de `references/choix-piece.txt` relient tous leurs plaques :
+aucune colonie qui ne les touche pas n'est parmi eux.
 
 ## Les limites
 
@@ -3489,7 +3508,7 @@ pas les deux plaques », sans chiffre faux.
   (voir l'étape 15).
   Rien ne la compare à une mesure d'un vrai mycélium.
 - **La règle de contact pèse sur `K`** : un pont par soudure d'anastomose, de mêmes raideurs qu'une hyphe, la multiplie
-  de 2 à 32 (médiane 13,16). Une vraie anastomose fond les parois, et rien ne dit qu'elle est aussi raide.
+  de 4 à 47 (médiane 12,62). Une vraie anastomose fond les parois, et rien ne dit qu'elle est aussi raide.
 - **Le nuage est celui d'une durée**, 100 pas : les points d'une même graine sont corrélés, et le `R²` ne dit pas la
   précision d'une pente.
 - **La page n'est pas essayée par les tests dans un vrai navigateur** : le dessin, WebGL et la mise en page ne sont
@@ -3516,10 +3535,11 @@ meilleure » est la meilleure de ce tirage, sur ces graines, pour ce critère. L
   brique, ouverte en haut et en bas), toujours du plancher au plafond.
 
 La variante 0, `Variante::ordinaire()`, est la pièce, au bit près (son empreinte est celle de
-`references/colonie-piece.empreinte`). **Le tirage n'allume jamais le chimiotropisme** : la recherche garde le
-champignon de la pièce. Pourquoi, statut **mesuré** (par le pilote, 10 graines par cas, sur Windows) : une goutte
-seule ne change presque rien (`K` 14,0 contre 13,7) ; c'est le chimiotropisme qui agit (18 à 19), même avec une goutte
-vide ; tiré avec les gouttes, il aurait fait attribuer aux gouttes ce qui vient d'un comportement du champignon.
+`references/colonie-piece.empreinte`). **Le tirage n'allume jamais le chimiotropisme** : la recherche garde le champignon de
+la pièce. Pourquoi, statut **mesuré** (par le pilote, 10 graines par cas, sur Windows, avant que le bord du cube soit un
+mur ; ces mesures ne sont pas gardées dans le dépôt) : une goutte seule ne changeait presque rien (`K` 14,0 contre 13,7) ;
+c'est le chimiotropisme qui agissait (18 à 19), même avec une goutte vide ; tiré avec les gouttes, il aurait fait attribuer
+aux gouttes ce qui vient d'un comportement du champignon.
 
 ## La mesure
 
@@ -3549,32 +3569,36 @@ colonie de chaque, elle l'emporte X fois sur 10 ».
 
 ## La recherche
 
-La recherche est gardée dans `references/recherche-piece.txt` (des tests en refont des lignes au bit près, sans
-l'exemple) et jouée par `examples/recherche_piece.rs` (`variantes`, `mesurer`, `bilan`, `confirmer`, `rendre` ; une
-colonie par processus, en `--release`) : la variante 0 et 240 variantes tirées d'un seul `Alea` de graine 2026 ;
-chacune sur les graines 1 à 6 ; pour chaque critère, les 5 meilleures par la médiane ; puis la variante 0 et ces
-variantes sur les graines neuves 101 à 140, qu'elles n'avaient jamais vues. Ce protocole est un **choix**. Calculée
-le 17/12/2026 sur une VM Linux : 1 966 colonies en 6 minutes sur 6 processus, aucun refus du calcul.
+La recherche est gardée dans `references/recherche-piece.txt` (des tests en refont des lignes au bit près, sans l'exemple)
+et jouée par `examples/recherche_piece.rs` (`variantes`, `mesurer`, `bilan`, `confirmer`, `rendre` et, depuis l'étape 36,
+`contact` ; une tranche de colonies par processus, en `--release`) : la variante 0 et 240 variantes tirées d'un seul `Alea`
+de graine 2026 ; chacune sur les graines 1 à 6 ; pour chaque critère, les 5 meilleures par la médiane ; puis la variante 0
+et ces variantes sur les graines neuves 101 à 140, qu'elles n'avaient jamais vues. Ce protocole est un **choix**. Calculée
+d'abord le 17/12/2026 ; **refaite le 25/12/2026** avec le moteur de l'étape 36, où le bord du cube est un mur : 1 926
+colonies, aucun refus du calcul, et **toutes relient leurs deux plaques** (avant, 356 sur 1 966 ne les reliaient pas).
 
 ## Ce que la recherche donne
 
-Statut **mesuré** (ce sont les nombres de ce fichier ; les tests les figent, ils ne les prouvent pas) :
+Statut **mesuré** (ce sont les nombres de ce fichier, avec le bord du cube pour mur ; les tests les figent, ils ne les
+prouvent pas) :
 
-- **la raideur** : la meilleure sur les graines neuves, la variante 101 (un tube de 11 × 13 cases, paroi de 5, 1,89
-  fois la nourriture), médiane 47,2 µN par case contre 10,5 pour la pièce ; elle l'emporte 8,16 fois sur 10 (8 de
-  ses 40 graines ne relient pas les plaques) ; la variante 77 (41,7) les relie 40 fois sur 40 et l'emporte 10 fois
-  sur 10 ;
-- **la raideur pour son poids** : la variante 123 (une colonne de 3 × 4 cases, 1,57 fois la nourriture), médiane
-  0,0207 contre 0,0016 (µN par case et par case de filament) ; 9,55 fois sur 10 ;
-- **le temps de remplissage** : la variante 180 (une colonne de 6 × 3 cases, 1,14 fois la nourriture), 33 pas contre
-  79 ; 9,95 fois sur 10 ;
-- **les 15 variantes rejouées** battent toutes la pièce, de 8,16 à 10 fois sur 10 ; mais la meilleure ne bat la
-  deuxième que 5,9, 6,3 et 5,2 fois sur 10 : **presque à pile ou face**. Ce que la recherche trouve, ce sont des
-  familles (des tubes et des colonnes étroites, plus de nourriture), pas une gagnante ;
-- **le bruit** : l'écart interquartile des médianes des variantes vaut 2,08, 2,37 et 1,25 fois la médiane des écarts
+- **la raideur** : le classement des graines 1 à 6 est 43, 195, 101, 49, 125 ; la meilleure des cinq sur les graines
+  neuves est la variante 101 (un tube de 11 × 13 cases, paroi de 5, 1,89 fois la nourriture), médiane 71,6 µN par case
+  contre 29,2 pour la pièce ; elle l'emporte 9,99 fois sur 10 ;
+- **la raideur pour son poids** : la variante 18 (une colonne de 4 × 3 cases, 1,59 fois la nourriture), médiane 0,0203
+  contre 0,0037 (µN par case et par case de filament) ; 10 fois sur 10 ;
+- **le temps de remplissage** : la variante 18 encore, 30 pas contre 63,5 ; 10 fois sur 10 ;
+- **les 15 places des trois sélections** (11 variantes) battent toutes la pièce, de 9,91 à 10 fois sur 10 ; mais la
+  meilleure ne bat la deuxième que 5,7, 6,8 et 6,5 fois sur 10 : pour la raideur, **presque à pile ou face**. Ce que la
+  recherche trouve, ce sont des familles (pour la raideur, plus de nourriture ; pour les deux autres critères, des
+  colonnes étroites), pas une gagnante ;
+- **le bruit** : l'écart interquartile des médianes des variantes vaut 3,41, 2,38 et 1,33 fois la médiane des écarts
   interquartiles entre les graines d'une même variante ; avec les mêmes valeurs mélangées au hasard entre les
-  variantes, ce rapport vaut environ 0,55 et n'a jamais atteint 0,75 en 2 000 mélanges (calcul du pilote, hors du
-  dépôt) : les variantes diffèrent bien plus que le hasard des graines.
+  variantes, ce rapport vaut environ 0,5 et n'a pas dépassé 0,69 en 2 000 mélanges (calculé hors du dépôt) : les
+  variantes diffèrent bien plus que le hasard des graines.
+
+Avant l'étape 36, le classement de la raideur était 101, 48, 141, 215 et 77 : des tubes, dont les premiers ne reliaient pas
+leurs plaques avec 4 à 8 graines neuves sur 40, et la 77, choisie pour les relier à chaque fois (section suivante).
 
 ## Ce que les tests vérifient
 
@@ -3601,113 +3625,100 @@ Statut **mesuré** (ce sont les nombres de ce fichier ; les tests les figent, il
 - **Le temps de remplissage se compte dans le moule** et récompense les petits moules.
 - **Un tirage au hasard** dans un espace choisi, pas une optimisation de forme.
 - **La spore n'est au plancher que dans peu de variantes** ; le chimiotropisme n'est pas tiré.
-- **La page ne montre pas encore la recherche.**
+- **De la recherche, la page ne montre pas le classement** : seulement la pièce choisie, et comment elle l'a été (sections
+  des étapes 33 et 36).
 
 # La pièce choisie sur la page (étape 33, marche 5 de la 3D)
 
-Pour la recherche de l'étape 32, André a choisi le critère « la raideur », et une pièce qui tienne à chaque fois. La
-page de la colonie (`docs/colonie.html` et `docs/colonie.js`) gagne une onzième scène : la pièce choisie par la
+**Depuis l'étape 36, la scène 10 montre une autre pièce, la 9850, et le classement a quitté la page** (voir sa section).
+Cette section dit ce que la page montrait de l'étape 33 à l'étape 36 : ses nombres sont ceux du moteur d'alors, où une
+pointe attendait au bord du cube. En restent : les deux cubes côte à côte, la seconde instance, et les deux essais l'un
+après l'autre.
+
+Pour la recherche de l'étape 32, André avait choisi le critère « la raideur », et une pièce qui tienne à chaque fois. La
+page de la colonie (`docs/colonie.html` et `docs/colonie.js`) a gagné une onzième scène : la pièce choisie par la
 recherche, à côté de la pièce ordinaire, qu'on fait pousser et qu'on écrase, avec le classement de la recherche pour la
 raideur. Le noyau ne change pas, ni l'essai, ni la recherche ; la page ne calcule rien : elle lit le module et dessine.
 
 ## La scène 10
 
-`mycelium_colonie_choisir` prend un numéro de 0 à 10 : le 10 est `colonie-piece-77`, la scène de
-`scenarios/colonie-piece-77.txt`, embarquée dans le module par `include_str!` comme les dix autres. C'est la variante 77
-de `references/recherche-piece.txt`, écrite telle que `recherche::texte` l'écrit : un tube de 5 × 9 cases, de paroi 2,
-ouvert sur les deux plaques (640 cases libres, sur les 4 096 du cube) ; 1,74 fois la nourriture de la pièce dans chaque
-case, et deux gouttes de 850 et 750 ; la spore au-dessus du plancher, en (4, 9, 5). Le reste est la pièce : le cube de 16
-cases, la croissance, le couplage, le thigmotropisme, l'anastomose et les 100 pas. Sa référence est
-`references/colonie-piece-77.empreinte` (graine 1, pas 100). La scène 9 reste la pièce, la variante 0, au bit près.
+`mycelium_colonie_choisir` prend un numéro de 0 à 10. Le 10 était `colonie-piece-77`, la scène de
+`scenarios/colonie-piece-77.txt` (retiré à l'étape 36), embarquée dans le module par `include_str!` comme les dix autres.
+C'était la variante 77 de `references/recherche-piece.txt`, écrite telle que `recherche::texte` l'écrit : un tube de 5 × 9
+cases, de paroi 2, ouvert sur les deux plaques (640 cases libres, sur les 4 096 du cube) ; 1,74 fois la nourriture de la
+pièce dans chaque case, et deux gouttes de 850 et 750 ; la spore au-dessus du plancher, en (4, 9, 5). Le reste est la
+pièce : le cube de 16 cases, la croissance, le couplage, le thigmotropisme, l'anastomose et les 100 pas. La scène 9 est la
+pièce, la variante 0, au bit près.
 
-**Pourquoi la 77**, un choix fait sur les nombres de l'étape 32 : la ligne `selection raideur` range les cinq
+**Pourquoi la 77**, un choix fait sur les nombres d'alors de l'étape 32 : la ligne `selection raideur` rangeait les cinq
 meilleures variantes par la médiane de `K` sur les graines 1 à 6 : 101, 48, 141, 215 et 77. Sur les 40 graines neuves
-(101 à 140), la 77 est la seule des cinq qui relie ses deux plaques à chaque fois : 40 sur 40, contre 32, 32, 35 et 36.
-Sa médiane y est 41,7 µN par case, son plus petit `K` 27,7, et elle est plus raide que la pièce ordinaire sur toutes
-les paires de graines. La 101, la première, a la plus grande médiane (47,2) mais ne relie pas ses plaques avec 8 graines
-sur 40 ; elle ne bat la 77 que sur 58 % des paires : entre les cinq, rien de net. « Tenir » veut dire ici relier ses
-deux plaques, sur ces 40 graines neuves ; ce n'est pas une promesse pour toute graine.
+(101 à 140), la 77 était la seule des cinq qui reliait ses deux plaques à chaque fois : 40 sur 40, contre 32, 32, 35 et 36.
+Sa médiane y était de 41,7 µN par case, son plus petit `K` de 27,7, et elle était plus raide que la pièce ordinaire sur
+toutes les paires de graines. La 101, la première, avait la plus grande médiane (47,2) mais ne reliait pas ses plaques avec
+8 graines sur 40 ; elle ne battait la 77 que sur 58 % des paires : entre les cinq, rien de net. « Tenir » voulait dire
+relier ses deux plaques, sur ces 40 graines neuves ; ce n'était pas une promesse pour toute graine.
 
 ## Le classement dans le module
 
 `src/vitrine_recherche.rs`, un fichier à part (le noyau, `vitrine_colonie3d` compris, ne connaît pas la recherche),
-embarque `references/recherche-raideur.txt`, un extrait de 35 Ko du fichier de la recherche (256 Ko) : les lignes de la
-variante 0 et des cinq variantes de la ligne `selection raideur`, leurs 276 mesures (les graines 1 à 6 avant la ligne
-`selection`, les graines 101 à 140 après elle) et cette ligne, au caractère près et dans l'ordre du fichier. Il relit
-chaque variante par `recherche::lire` et chaque mesure par `recherche::lire_mesure`, fait les deux bilans de chaque
-variante par `recherche::bilan` (le critère raideur, un refus comptant 0), range les lignes par `recherche::classer` des
-bilans des graines 1 à 6, et compare deux lignes par `recherche::superiorite` de leurs raideurs sur les graines neuves.
-Il ne calcule rien d'autre.
-
-Les fonctions exportées nouvelles : `mycelium_recherche_lignes` (6), `mycelium_recherche_variante` (le numéro d'une
-ligne), `mycelium_recherche_piece` (la forme et le pavé du moule, la paroi, la nourriture, le nombre de gouttes),
-`mycelium_recherche_bilan` (pour les graines de la recherche ou les graines neuves : leur nombre, la médiane de `K`, ses
-quartiles, le plus petit et le plus grand `K`, les graines où la pièce relie ses plaques, les refus, la première et la
-dernière graine), `mycelium_recherche_superiorite` et `mycelium_recherche_ligne_de_la_scene` (la ligne dont la variante
-est une scène de la page : la 9 donne la variante 0, la 10 la variante 77, les autres aucune). Le pont gagne
-`texte_de_la_scene`, qui n'est pas exportée.
+embarquait `references/recherche-raideur.txt`, un extrait du fichier de la recherche : les lignes de la variante 0 et des
+cinq variantes de la ligne `selection raideur`, leurs 276 mesures et cette ligne. Six fonctions exportées
+(`mycelium_recherche_*`) donnaient à la page les bilans et les supériorités, calculés par `src/recherche.rs`. **L'étape 36
+a retiré le fichier, l'extrait et les six fonctions** : la page ne montre plus ce classement, qui reste dans
+`references/recherche-piece.txt`. Le pont garde `texte_de_la_scene`, qui n'est pas exportée.
 
 ## La page
 
 La scène 10 montre **deux cubes côte à côte** : à gauche la pièce choisie, à droite la pièce ordinaire, poussées avec
 la même graine, pas pour pas. La pièce ordinaire est la scène 9, calculée par une **seconde instance** du même module
 compilé, créée au chargement : sa propre mémoire, sa propre colonie. Chaque cube est un groupe three.js qui tourne sur
-lui-même, du même angle. Le bouton « Écraser les deux » s'allume quand la pièce choisie touche ses deux plaques (avec la
-graine 1, au pas 37) ; il fait l'essai de l'étape 30 sur les deux colonies **l'une après l'autre**, la choisie puis
+lui-même, du même angle. Le bouton « Écraser les deux » s'allume quand la pièce choisie touche ses deux plaques (la 77,
+avec la graine 1, au pas 37) ; il fait l'essai de l'étape 30 sur les deux colonies **l'une après l'autre**, la choisie puis
 l'ordinaire, chacune dans le fil de l'étape 31 (`docs/ecrasement.js`, inchangé), qui rejoue la colonie, vérifie son
 empreinte et l'écrase. Le bloc « La pièce choisie » écrit leurs nombres côte à côte ; une pièce qui ne relie pas ses
 plaques a une raideur nulle. À la fin de la scène, la page vérifie aussi l'empreinte de la pièce ordinaire, celle de la
 scène 9.
 
-Le bloc du classement, sous le cube, est un tableau de six lignes, les cinq puis l'ordinaire : le moule, la nourriture
-et les gouttes ; la médiane de `K` sur les graines 1 à 6 ; les graines neuves où la pièce relie ses plaques ; la
-médiane de `K` sur elles ; et « bat l'ordinaire X fois sur 10 » (la supériorité de l'étape 32 : deux raideurs nulles
-comptent pour une demi-fois ; écrite au centième le plus proche, sur 10). Une phrase, écrite des nombres du module, dit
-pourquoi la 77 ; trois notes disent ce que « tenir » veut dire (et que la pièce montrée ne tient pas avec la graine
-150), que les cinq sont une famille (des tubes, avec plus de nourriture et deux gouttes) et non une gagnante nette (la
-première ne l'emporte sur aucune des quatre autres plus de 3 fois sur 4), et que ce sont les meilleures de 240 tirages
-du simulateur, pas d'un vrai matériau.
+Le bloc du classement, sous le cube, était un tableau de six lignes, les cinq puis l'ordinaire : le moule, la nourriture
+et les gouttes ; les médianes de `K` ; les graines neuves où la pièce relie ses plaques ; et « bat l'ordinaire X fois sur
+10 » (la supériorité de l'étape 32). Il disait pourquoi la 77, ce que « tenir » veut dire (et que la pièce montrée ne
+tenait pas avec la graine 150), que les cinq étaient une famille et non une gagnante nette, et que c'étaient les meilleures
+de 240 tirages du simulateur, pas d'un vrai matériau.
 
 ## La référence
 
 Aucune : comme à l'étape 32, « la meilleure » est la meilleure de ce tirage, sur ces graines, pour ce critère, et le
-banc ne prédit pas la résistance d'un vrai matériau. Chaque nombre affiché a son statut :
+banc ne prédit pas la résistance d'un vrai matériau. Le statut de ce que la page affiche encore :
 
 | Quoi | D'où | Statut |
 |---|---|---|
-| La raideur des deux pièces (µN par case et N/m), leurs comptes, le plus grand effort | le module, `ecraser` lu tel quel (étape 31) ; pour la scène 10, le même `K` que la ligne de mesure de la recherche, au bit | **calculé** |
-| Les médianes, les graines reliées, le plus petit `K`, « bat l'ordinaire X fois sur 10 » | le module, par le code de la recherche sur l'extrait ; ce sont les nombres de la recherche | **mesuré** (étape 32), refait au bit par les tests |
-| « 240 variantes », « graines 1 à 6 », « 40 graines neuves (101 à 140) », « des tubes, avec plus de nourriture et deux gouttes », « 5 × 9 », « 1,74 », « pas 37 » | les textes de la page, prouvés par les tests contre les fichiers | **textes de la page** |
+| La raideur des deux pièces (µN par case et N/m), leurs comptes, le plus grand effort | le module, `ecraser` lu tel quel (étape 31) ; pour la scène 10, le même `K` que `recherche::mesurer`, au bit | **calculé** |
 | Le temps et la mémoire des deux essais | mesurés par la page, dans le navigateur | **mesuré par la page**, pas par le banc |
 | Les deux cubes côte à côte, leurs teintes | un dessin, sans test | **dessin** |
 
 ## Ce que les tests vérifient
 
-- **`etape_33_scene.rs`** (quatre tests) : le fichier de la scène 10 est `recherche::texte` de la variante 77 du
-  fichier de la recherche (hors commentaires, au caractère près) et se relit en elle ; le pont l'embarque ; la scène 9 se
-  relit en la variante 0 et les scènes 0 à 8 ne sont pas des variantes ; ce que la page dit de la 77 est dans la
-  variante ; sa référence de la graine 1 ; et la scène 10 jouée par le pont est, pas pour pas, la colonie de
-  `recherche::colonie`, touche ses plaques au premier contact de la mesure (le pas 37 avec la graine 1) et rend, écrasée
-  au pas 100, les nombres des lignes `mesure 77 1` et `mesure 77 101` du fichier, au bit près ; la scène 9 aussi ; et,
-  hors de la recherche, la graine 150 (la 77 ne touche jamais ses deux plaques, issue 2) et la graine 173 (elle les
-  relie, `K` = 9,67 µN par case).
-- **`etape_33_classement.rs`** (six tests) : l'extrait est tiré du fichier de la recherche, au caractère près ; chaque
-  lecture `mycelium_recherche_*` égale ce que le test calcule depuis le fichier entier, sans le pont ni l'extrait ; les
-  nombres figés et ce que la page en écrit (47,2 et 41,7, 27,7 ; 8,2, 8,2, 8,9, 8,8 et 10 fois sur 10 ; 5,8) ; ce que
-  les textes de la page écrivent en dur ; les extraits mal écrits, refusés ; et les médianes, les graines reliées, le
-  plus petit `K` et les paires gagnées, refaits à part sans le code de la recherche.
-- **`etape_33_artefact.rs`** (trois tests) : les six exportations et leurs signatures ;
-  `tests/etape_33/recherche-wasm.mjs` sous Node rend, chaîne pour chaîne, la suite calculée en natif sans le pont : le
-  classement, la ligne de chaque scène, les bords, et la scène 10 aux graines 1 et 101 (premier contact, état, essai) ;
-  `tests/etape_33/fil-wasm.mjs` joue le fil sur les deux pièces, graines 1 et 102.
+Depuis l'étape 36, ces tests jugent la 9850 :
+
+- **`etape_33_scene.rs`** (quatre tests) : le fichier de la scène 10 est `recherche::texte` de la variante 9850 (hors
+  commentaires, au caractère près) et se relit en elle ; le pont l'embarque ; la scène 9 se relit en la variante 0 et les
+  scènes 0 à 8 ne sont pas des variantes ; ce que la page dit de la pièce est dans la variante ; sa référence de la graine
+  1 ; la scène 10 jouée par le pont est, pas pour pas, la colonie de `recherche::colonie`, et rend, écrasée au pas 100,
+  les nombres de deux mesures figées, au bit près ; la scène 9 aussi ; et une graine où la pièce ne touche ses deux
+  plaques à aucun de ses 100 pas (5 032 440).
+- **`etape_33_artefact.rs`** (trois tests) : la forme du module, sans les six fonctions du classement ;
+  `tests/etape_33/piece-wasm.mjs` sous Node rend, chaîne pour chaîne, la suite calculée en natif sans le pont : la scène 10
+  aux graines 1, 244 et 5 032 440 (premier contact, état, essai) ; `tests/etape_33/fil-wasm.mjs` joue le fil sur les deux
+  pièces, graines 244 et 5 014 372.
 - **`etape_33_page.rs`** (six tests) : onze options, la onzième « La pièce choisie et l'ordinaire » ; l'empreinte de la
-  scène 10 ; les vingt et un éléments de la scène 10 ; les phrases de la page et la description de la scène ; ce que la
-  page lit dans le module ; aucune valeur écrite en dur ; `node --check` ; et la page jouée sans navigateur
+  scène 10 ; les dix-huit éléments de la scène 10 ; les phrases de la page et la description de la scène ; ce que la page
+  lit dans le module, et n'écrit pas en dur (le bloc « Pourquoi cette pièce » écrit ses nombres, que `etape_36_page.rs`
+  refait) ; `node --check` ; et la page jouée sans navigateur
   (`tests/etape_33/page-wasm.mjs` : `colonie.js` lui-même, le vrai module, le texte du fil, un faux document), qui
   affiche au long d'un parcours ce que dit `tests/etape_33/page-attendue.txt`.
 - **`etape_33_modele.rs`** : cette section, et la doc de `src/lib.rs`.
 
-Quinze tests gelés changent avec elle : le numéro refusé par `mycelium_colonie_choisir` passe de 10 à 11 (étapes 21,
+Quinze tests gelés avaient changé avec elle : le numéro refusé par `mycelium_colonie_choisir` passe de 10 à 11 (étapes 21,
 25, 28 et 31, leurs scripts compris) ; les empreintes écrites dans `colonie.js` sont onze, la dernière celle de la
 scène 10 (étapes 21, 25 et 28) ; le `<select>` a onze options, la pièce écrasée à la dixième place (étapes 25 et 31) ; le
 fil reçoit l'empreinte de la colonie de l'étage qu'il écrase, `empreinte(e.m)` (étape 31) ; `src/lib.rs` dit « parmi
@@ -3716,17 +3727,17 @@ onze » (étape 31).
 ## Ce qu'on voit
 
 La onzième scène, « La pièce choisie et l'ordinaire », se choisit dans le `<select>`. Deux cubes de 16 cases côte à
-côte : à gauche, le tube de la pièce choisie, sa paroi en teinte bleutée, ses deux gouttes ; à droite, la pièce
-ordinaire, tout le cube, sa spore au plancher ; leurs plaques au plancher et au plafond. Les deux colonies poussent
-ensemble ; avec la graine 1, la choisie touche ses deux plaques au pas 37, l'ordinaire au pas 66. « Écraser les deux »
-arrête la croissance ; avec la graine 1 au pas 100, la choisie a une raideur de 35,6 µN par case (5,09 N/m), l'ordinaire
-8,29 (1,18 N/m) : les deux pièces élaguées remplacent les colonies, teintées selon leurs efforts, et chaque plaque du haut
-descend d'une case. Sous le cube, le classement : la 77 est la cinquième, et la seule des cinq à relier ses plaques
-40 fois sur 40. Le bloc « Les mesures » suit la pièce choisie.
+côte : à gauche, la pièce choisie, sa paroi en teinte bleutée, ses deux gouttes ; à droite, la pièce ordinaire, tout le
+cube, sa spore au plancher ; leurs plaques au plancher et au plafond. Les deux colonies poussent ensemble. « Écraser les
+deux » arrête la croissance : les deux pièces élaguées remplacent les colonies, teintées selon leurs efforts, et chaque
+plaque du haut descend d'une case. Le bloc « Les mesures » suit la pièce choisie. Du temps de la 77, avec la graine 1 : la
+choisie touchait ses deux plaques au pas 37, l'ordinaire au pas 66 ; écrasées au pas 100, 35,6 µN par case (5,09 N/m)
+contre 8,29 (1,18 N/m).
 
 ## Les mesures
 
-Du prototype, statut **mesuré**, pas une référence. Le module passe de **418 915 octets** à la taille que la tâche
+Celles de l'étape 33, avec la 77 et le moteur d'alors (celles d'aujourd'hui sont dans la section de l'étape 36). Du
+prototype, statut **mesuré**, pas une référence. Le module passe de **418 915 octets** à la taille que la tâche
 `vitrine` de cette vague a mesurée (`wc -c` de `docs/mycelium.wasm` ; le prototype, construit sous Windows : 508 985) :
 l'extrait de la recherche, le code de lecture et de bilan de la recherche, et la scène. La page, hors module et
 bibliothèques, passe de 148 013 à 174 703 octets, sous le plafond de 200 Ko. En wasm, sous Bun (le moteur
@@ -3742,25 +3753,25 @@ Chrome et Firefox ne sont pas mesurés.
 
 - **Les meilleures de 240 tirages du simulateur, pas d'un vrai matériau** : les raideurs sont celles du réseau simulé,
   avec les choix du banc (les raideurs d'hyphe, les ponts d'anastomose, des plaques d'une couche).
-- **« Tenir » est mesuré sur 40 graines neuves**, pas prouvé, et faux pour une graine au moins : avec la graine 150, la
-  77 ne relie pas ses plaques (la page le dit, et écrit alors sa raideur nulle) ; avec la graine 173, sa raideur est
-  plus basse que le « au moins 27,7 » des graines de la recherche.
+- **« Tenir » était mesuré sur 40 graines neuves**, pas prouvé, et faux pour une graine au moins : avec la graine 150, la
+  77 ne reliait pas ses plaques. L'étape 34 l'a comptée ensuite : 1 349 échecs sur 100 000 graines, et aucun sur les mêmes
+  quand le bord du cube est un mur ; elle échoue encore 8 fois sur 300 000 autres (étape 36).
 - **Un petit moule** : la 77 ne remplit qu'un tube de 640 cases, que le filament serre ; sa raideur pour son poids est un
   autre critère (étape 32), et la recherche dit déjà que les gagnantes prennent les pentes faciles.
 - **Une seconde instance du module** vit avec la page dès son chargement, même hors de la scène 10 ; sa mémoire ne
   rétrécit pas : 1,1 Mo neuve, de 7 à 18 Mo après les 100 pas de la pièce (graines 1, 2, 22 et 140, mesuré sous
-  Bun).
+  Bun) ; depuis l'étape 36, de 18 à 32 Mo (graines 1 à 40).
 - **La page n'est pas essayée par les tests dans un vrai navigateur** : les deux cubes, leur rotation, WebGL et la mise en
   page du tableau ne sont vérifiés par aucun test ; les nombres que la page lit et les textes qu'elle écrit le sont,
   sous Node, avec un faux document.
 
 # Le bord du cube est un mur (étape 34)
 
-Depuis l'étape 20, une pointe dont le pas sort du cube reste où elle est et retente au pas suivant. La première pointe
-d'une colonie peut y rester des dizaines de pas, et la colonie ne pousse pas. La ligne `bord mur` d'un scénario fait du
-bord du cube un mur : une pointe s'y conduit comme contre un obstacle (étape 23). **Sans elle, rien ne change, bit pour
-bit : l'attente au bord reste la conduite par défaut**, et aucune scène ne porte encore la ligne. Elle est
-**provisoire** : elle disparaîtra quand le bord du cube sera un mur pour toutes les colonies.
+De l'étape 20 à l'étape 36, une pointe dont le pas sortait du cube restait où elle était et retentait au pas suivant. La
+première pointe d'une colonie pouvait y rester des dizaines de pas, et la colonie ne poussait pas. L'étape 34 a permis de
+faire du bord du cube un mur, où une pointe se conduit comme contre un obstacle (étape 23) : une ligne **provisoire** du
+scénario, `bord mur`, allumait cette conduite, une scène à la fois. **Depuis l'étape 36, c'est la conduite de toutes les
+colonies : la ligne n'existe plus**, et la lecture la refuse.
 
 ## Ce que fait le code
 
@@ -3772,10 +3783,9 @@ bit : l'attente au bord reste la conduite par défaut**, et aucune scène ne por
   concave : un arrêt.
 - **La mémoire** est gardée, mais une face du cube n'a pas de bout : la pointe la suit tout droit jusqu'à une autre
   face, une soudure, ou une case sans nourriture, où elle oublie.
-- **À `thigmotropisme 0`**, la ligne ne fait rien : la pointe reste où elle est, comme devant un obstacle. La lecture du
-  scénario ne le signale pas.
-- **Les tirages.** Un contact n'en fait aucun. Tant qu'aucun pas ne sort du cube, la colonie est la même, bit pour bit ;
-  l'écriture canonique n'a rien de plus.
+- **À `thigmotropisme 0`**, la pointe reste où elle est, comme devant un obstacle : c'est l'attente d'avant, bit pour bit.
+- **Les tirages.** Un contact n'en fait aucun. Tant qu'aucun pas ne sort du cube, la colonie est la même qu'avant, bit
+  pour bit ; l'écriture canonique n'a rien de plus.
 
 ## La référence
 
@@ -3787,31 +3797,31 @@ est un **choix** du banc, celui que le substrat fait déjà : aucun flux ne pass
 Statut **mesuré**, le 23/12/2026, sur les graines 2 000 001 à 2 100 000, que personne n'avait regardées, contre un
 critère écrit d'avance ; Windows et Linux ont rendu les mêmes nombres. Aucun test ne rejoue ce tableau.
 
-| | Sans la ligne | Avec |
+| | L'attente au bord (sans la ligne) | Le bord est un mur (avec) |
 |---|---|---|
 | la 77 ne touche pas ses deux plaques, sur 100 000 graines | 1 349 fois | 0 fois |
 | la pièce ne touche pas ses deux plaques, sur 100 000 graines | 24 667 fois | 2 fois |
 | `K` médian de la 77, puis de la pièce (µN par case), sur les 40 premières ; 0 quand elle ne relie pas | 39,8 ; 9,2 | 40,3 ; 27,7 |
 | densité de filament dans la couche de cases du bord, sur celle du reste : la 77, puis la pièce, médianes sur ces 40 | 1,02 ; 1,00 | 1,76 ; 1,36 |
 
-Ce que cela prouve, au risque de 0,1 % : avec la ligne, la 77 échoue moins d'une fois sur 2 000, la pièce moins d'une
-fois sur 700. Cela arrive encore : sur les graines 3 000 001 à 3 100 000, la 77 échoue 3 fois. Et la règle fait parfois
+Ce que cela prouve, au risque de 0,1 % : avec le mur, la 77 échoue moins d'une fois sur 2 000, la pièce moins d'une fois
+sur 700. Cela arrive encore : sur les graines 3 000 001 à 3 100 000, la 77 échoue 3 fois. Et la règle fait parfois
 échouer une colonie qui tenait sans elle : avec la graine 3 025 821, la 77 s'éteint (un test le fige) ; avec la graine
 2 028 555, la pièce pousse, mais ne touche pas ses deux plaques en 100 pas.
 
 ## Ce que les tests vérifient
 
 - **`etape_34_bord.rs`** (quatorze tests) : la colonie est celle du même cube entouré de cases bloquées, que joue la règle
-  de l'étape 23 (substrat et directions au bit près) ; des pointes suivies à la main ; la lecture de la ligne ; trois
-  empreintes, qu'un second moteur, écrit hors du dépôt, redonne ; et la conduite par défaut, sans la ligne, qui ne
-  change pas.
+  de l'étape 23 (substrat et directions au bit près) ; des pointes suivies à la main ; la ligne `bord mur`, refusée ;
+  trois empreintes, qu'un second moteur, écrit hors du dépôt, redonne, et six autres, celles que la ligne donnait ; et les
+  empreintes du moteur d'avant, tant qu'aucun pas ne sort du cube, et à `thigmotropisme 0`.
 - **`etape_34_contact.rs`** (sept tests) : `face_touchee_3d` contre `traverser_3d`, et contre un calcul en entiers qui ne
   suit pas les cases.
-- **`etape_34_modele.rs`** : cette section, et la doc de la ligne.
+- **`etape_34_modele.rs`** : cette section, et la doc du bord dans `src/colonie3d.rs`.
 
 ## Les limites
 
-- **L'attente au bord reste** sans la ligne, à `thigmotropisme 0`, et dans le plan (étape 7).
+- **L'attente au bord reste** à `thigmotropisme 0`, et dans le plan (étape 7).
 - **Une pointe meurt au bord**, comme contre un moule, si aucune de ses deux branches n'a la place.
 - **Le filament s'accumule contre les faces**, et des filaments droits les suivent, comme le long d'un moule. La pièce
   grossit (39 687 nœuds élagués en médiane sur ces 40 graines, contre 27 378 pour celles qui relient sans la ligne) et
@@ -3819,8 +3829,8 @@ fois sur 700. Cela arrive encore : sur les graines 3 000 001 à 3 100 000, la 77
 
 # Le calcul plus léger (étape 35)
 
-Une première correction du calcul de la raideur (étapes 29 et 30), pour la page. **Ce sont les mêmes opérations, dans le
-même ordre : aucun nombre ne change, bit pour bit.** Quand le bord du cube est un mur (étape 34), la pièce pousse plus dru, et
+Deux corrections du calcul de la raideur (étapes 29 et 30), pour la page. **Ce sont les mêmes opérations, dans le même
+ordre : aucun nombre ne change, bit pour bit.** Quand le bord du cube est un mur (étape 34), la pièce pousse plus dru, et
 son réseau grossit : l'essai de la page aurait demandé jusqu'à plus de 300 Mo avec le calcul d'avant, quand un téléphone
 peut manquer de mémoire au-delà de 200 (étape 31).
 
@@ -3831,6 +3841,9 @@ peut manquer de mémoire au-delà de 200 (étape 31).
   la liste pesait bien plus que la matrice. Le motif vient maintenant le premier (pour chaque nœud qui porte une poutre,
   lui-même et les nœuds qu'une poutre lui joint), puis chaque terme s'ajoute à sa place, poutre après poutre, dans l'ordre
   d'avant.
+- **L'attente** (`retrancher`, dans `src/creux.rs`). La factorisation retranche chaque colonne dans une fonction à part. Le
+  moteur d'Edge ne passe à la version optimisée d'une fonction WebAssembly qu'à un nouvel appel (Chrome a le même moteur ;
+  il n'est pas mesuré), et la factorisation entière n'en était qu'un, long de plusieurs secondes.
 
 ## Les mesures
 
@@ -3838,10 +3851,10 @@ Statut **mesuré**, le 25/12/2026, dans Edge 159 sur un PC Windows : ce que la p
 bord du cube étant un mur, avec une graine qui donne de gros réseaux (5 025 990). Une fois chacun ; aucun test ne les
 rejoue.
 
-| | Avant | Après |
-|---|---|---|
-| un réseau de 42 135 nœuds (une boîte creuse) | 308 Mo, 7,8 s | 179 Mo, 7,6 s |
-| un réseau de 41 514 nœuds (la pièce de l'étape 30) | 299 Mo, 1,8 s | 155 Mo, 1,3 s |
+| | Avant | Avec la première correction | Avec les deux |
+|---|---|---|---|
+| un réseau de 42 135 nœuds (une boîte creuse) | 308 Mo, 7,8 s | 179 Mo, 7,6 s | 179 Mo, 4,2 s |
+| un réseau de 41 514 nœuds (la pièce de l'étape 30) | 299 Mo, 1,8 s | 155 Mo, 1,3 s | 155 Mo, 1,3 s |
 
 ## Ce que les tests vérifient
 
@@ -3849,9 +3862,135 @@ rejoue.
   près, sur des motifs et des réseaux au hasard et sur celui d'une colonie ; un ajout hors du motif panique.
 - **`etape_35_memoire.rs`** : les octets demandés pendant l'assemblage d'un arbre de 20 000 nœuds, comptés : au plus
   1,25 fois la matrice, contre plus de 3 fois avec la liste (relevé à la main : 1,04 et 4,85).
+- **`etape_35_factorisation.rs`** (trois tests) : la pièce de l'étape 30, une grille qui se remplit et des réseaux au
+  hasard rendent les bits du moteur d'avant ; `retrancher` est toujours une fonction à part.
+- **`etape_35_modele.rs`** : cette section.
 
 ## Les limites
 
-- **L'attente ne change pas ici** : une seconde correction suit.
-- **Le module de la page se reconstruit à l'étape 36**, avec la règle du bord pour toutes les colonies : les deux arrivent
-  ensemble sur la page, pour que l'essai le plus lourd n'y monte pas à plus de 300 Mo.
+- **Le gain d'attente n'est mesuré que dans Edge.** Un autre moteur que le sien peut n'y rien gagner.
+- **Le module de la page a été reconstruit à l'étape 36**, avec la règle du bord pour toutes les colonies : les deux sont
+  arrivés ensemble sur la page, pour que l'essai le plus lourd n'y monte pas à plus de 300 Mo.
+
+# La règle du bord partout, et la 9850 sur la page (étape 36)
+
+Deux changements, posés d'un seul coup : **le bord du cube est un mur pour toutes les colonies**, et la ligne provisoire de
+l'étape 34 n'existe plus ; **la page montre une autre pièce, la 9850**, choisie dans une recherche cent fois plus grande que
+celle de l'étape 32. Elle dit pourquoi elle, ce qu'elle vaut, et combien de fois elle échoue. Le module de la page,
+reconstruit, prend en même temps le calcul plus léger de l'étape 35. Le banc ne prédit pas la résistance d'un vrai matériau.
+
+## La règle partout
+
+C'est la conduite de l'étape 34, sans rien de neuf : l'attente au bord ne reste qu'à `thigmotropisme 0`. Des onze scènes de
+la page, huit ne changent pas à la graine 1, bit pour bit : quatre n'ont pas de thigmotropisme, et rien ne sort du cube dans
+les quatre moules. La dixième, la pièce, et la quatrième, le mur percé, changent ; la onzième montre une autre pièce.
+
+| À la graine 1, au pas 100 | L'attente au bord | Le bord est un mur |
+|---|---|---|
+| `colonie-mur` : segments ; part de l'autre côté du mur | 3 227 ; 7,4 % | 5 052 ; 19,3 % |
+| `colonie-piece` : segments ; premier contact des deux plaques ; `K` | 25 548 ; pas 66 ; 8,29 µN par case | 41 656 ; pas 65 ; 28,3 µN par case |
+
+## La recherche
+
+Jouée le 24/12/2026 par un outil hors du dépôt, sur le moteur de l'étape 34 avec sa ligne. Le plan, les seuils et les
+graines étaient écrits et figés avant la première mesure.
+
+- **Le tirage** : 24 000 variantes, tirées par `recherche::tirer` d'un seul `Alea` de graine 2026 ; les 240 de l'étape 32 en
+  sont les premières, la 9850 est la 9 850ᵉ.
+- **Le tri.** Les graines qui classent (à partir de 11 001) n'ont servi à rien d'autre. La 77, déjà connue, est mise à part :
+  23 999 pièces ont poussé, et 19 749 ont touché leurs plaques avec deux graines sans dépasser 45 000 nœuds. Une formule,
+  calée sur les 240, en a désigné 4 800, qu'on a écrasées ; les 200 plus raides sont restées (18 se sont révélées trop
+  grosses). Les 20 premières sans un échec de 0 à 9 999 ont été départagées par leur raideur, sur 40 graines de plus : les
+  trois plus raides sont allées en finale, avec la 101, celle de l'étape 32. Un seul échec de 0 à 9 999 écartait une pièce :
+  le 0 de la 9850 dans la première colonne du tableau plus bas était exigé, il ne la juge pas.
+- **Le jugement**, une pièce après l'autre dans l'ordre du classement. La 9850, la première, a passé toutes les conditions :
+  aucun échec de 0 à 9 999 (déjà compté au tri) ; puis, sur des graines que personne n'avait regardées, à partir de
+  5 000 001 : 37 échecs au plus sur 300 000 (4) ; au moins 1,10 fois la raideur de la 77, sûr à 99 % (1,82) ; pas battue par
+  l'ordinaire plus souvent que la 77, à graine égale (0 fois sur 1 000, contre 40) ; sur ces 1 000, 10 réseaux au plus de
+  plus de 45 000 nœuds (aucun), et 10 refus du calcul au plus (aucun). **Les trois autres (10443, 19869 et 101) n'ont donc
+  pas été jugées.**
+
+`references/choix-piece.txt` garde les comptes du tri, recopiés de cet outil, et de quoi refaire la suite : les échecs des
+trois pièces de la page, et leurs 3 000 raideurs. `examples/recherche_piece.rs` les refait : `variantes 2026 24000`, puis
+`contact` et `mesurer`.
+
+## La 9850
+
+Une **boîte fermée et creuse** de 14 × 16 cases, haute de 16, aux parois de 2 cases : 2 144 cases libres, toutes dans
+l'épaisseur des parois. Dans chacune, 1,94 fois la nourriture de la pièce ordinaire, et deux gouttes de 300 et de 750 ; la
+spore est au plancher ; le reste est la pièce. Statut **mesuré** ; les tests refont chaque nombre depuis le fichier.
+
+| | Raideur médiane, 1 000 graines | Échecs, graines 0 à 9 999 | Échecs, 300 000 autres |
+|---|---|---|---|
+| la 9850 | 85,6 µN par case | 0 | 4 |
+| la 77 | 44,5 µN par case | 1 | 8 |
+| l'ordinaire | 28,0 µN par case | 0 | 13 |
+
+- **Échouer**, c'est ne pas toucher ses deux plaques au bout des 100 pas. La 9850 échoue avec les graines 5 032 440,
+  5 033 764, 5 079 341 et 5 209 390 : laissée pousser, elle les toucherait entre les pas 102 et 105. Avec la 244, elle ne
+  les touche qu'au pas 98, et sa raideur tombe à 3,11 µN par case, sous celle de l'ordinaire (18,3). Entre 4, 8 et 13 échecs,
+  on ne peut pas dire, à 99 %, laquelle échoue le moins.
+- **Sa raideur médiane dépasse celle de la 77 d'au moins 82 %, sûr à 99 %** ; environ 92 % à la mesure. La borne compare
+  la 451ᵉ de ses mille raideurs à la 550ᵉ de celles de la 77 : chacun des deux rangs se trompe moins d'une fois sur 1 000.
+- **C'est une plus grosse pièce** : son filament est environ 2,3 fois plus long que celui de la 77. Rapportée à cette
+  longueur, sa raideur est même plus basse, d'environ 18 % : mesuré, pas prouvé. Le critère, écrit d'avance, demandait la
+  raideur tout court.
+
+## La page
+
+- **La scène 10** montre la 9850 (`scenarios/colonie-piece-9850.txt`) à côté de la pièce ordinaire. À la graine 1, elle
+  touche ses plaques au pas 59, et vaut 88,7 µN par case au pas 100.
+- **Le bloc « Pourquoi cette pièce »** remplace le classement des 240 : le tableau ci-dessus, et cinq notes. Ses nombres
+  sont écrits dans `docs/colonie.html` ; un test refait chacun, récrit le texte autour, phrase par phrase, et refuse un mot
+  de plus.
+- **Retirés** : `src/vitrine_recherche.rs` et ses six fonctions exportées, `references/recherche-raideur.txt`, la scène de
+  la 77, son empreinte et son aperçu. La recherche des 240 reste dans `references/recherche-piece.txt` et `src/recherche.rs`.
+- **Les textes des scènes 3 et 9 et du nuage** suivent la règle.
+
+## Les mesures
+
+Statut **mesuré**, le 25/12/2026, sur un PC Windows, dans Edge 159 sauf mention ; aucun test ne rejoue les durées.
+
+- **L'attente.** « Écraser les deux » a pris de 3,8 à 5,6 s (huit mesures) ; par exemple 4,7 s (3,3 puis 1,4) avec la graine
+  1, et 4,9 s (3,7 puis 1,2) avec la 5 025 990, qui donne le plus gros réseau vu de la 9850 (42 135 nœuds, sur 110 000
+  graines).
+- **La mémoire de l'essai** : 179 Mo au plus, à cette même graine ; la pièce ordinaire, à son plus gros réseau vu (42 947
+  nœuds, graine 5 000 697), 163 Mo sous Bun. Selon la graine, c'est plus ou moins qu'avec la page d'avant. Sur les graines 1 à
+  200 (mesuré sous Bun, et dans Edge aux deux écarts extrêmes), les deux pages écrasent 196 fois ; la neuve demande plus 90
+  fois, au pire 143 Mo de plus (graine 173 : 22 puis 165, parce que la colonie d'avant poussait à peine), et moins 106 fois.
+  Celle d'avant allait de 22 à 281 Mo (graine 98), et dépassait 200 Mo 15 fois ; la neuve va de 92 à 175 Mo. À la graine 1,
+  celle qui s'ouvre d'abord : 161 Mo au lieu de 152.
+- **La page entière**, lue de l'extérieur sur son processus, monte à 273 Mo au lieu de 235 à la graine 1, et à 289 au lieu de
+  496 à la graine 98.
+- **Le module** passe de 508 982 à environ 412 600 octets (d'une machine à l'autre, sa taille change de quelques octets).
+
+Rien n'est mesuré sur un téléphone.
+
+Quatre aperçus sont refaits (`etape-23-mur-dessus.png`, `etape-23-mur-cote.png`, `etape-30-piece-cote.png` et
+`etape-33-piece-0-cote.png`), et un neuf, `etape-36-piece-9850-cote.png`, montre la 9850 écrasée, à comparer à l'ordinaire.
+
+## Ce que les tests vérifient
+
+- **`etape_36_regle.rs`** : aucun des onze scénarios ne règle le bord ; dans les sept qui ont un thigmotropisme, une pointe
+  qui a de quoi manger avance ou s'arrête ; les arrêts de la pièce contre le bord ; la 9850 ne quitte pas l'épaisseur de ses
+  parois ; une colonie écartée du nuage se lit encore.
+- **`etape_36_choix.rs`** : le fichier, entier ; les trois pièces, au tirage de 2026 ; les conditions ; les nombres figés,
+  dont la borne et sa chance de se tromper ; les 26 échecs rejoués, et une raideur par pièce. **`etape_36_exemple.rs`** : le
+  mode `contact`.
+- **`etape_36_page.rs`** : chaque nombre du bloc et son texte, les deux graines qu'il donne, les descriptions des scènes 3, 9
+  et 10, les mots trop forts, la 9850 à gauche et l'ordinaire à droite partout, l'attente annoncée contre les durées
+  ci-dessus, et la page ouverte par ses liens, sans navigateur.
+- **`etape_36_artefact.rs`** : l'essai de la 9850 au plus gros réseau vu (graine 5 025 990) demande moins de 200 Mo ; le
+  module a le calcul de l'étape 35, et il est bâti avec `--release`. **`etape_36_modele.rs`** : cette section, et les
+  nombres que les précédentes tirent des fichiers de `references/`.
+
+## Les limites
+
+- **Rien ne dit que c'est la plus raide des 24 000** : le tri a pu en manquer une, il a écarté les pièces de plus de 45 000
+  nœuds et celles qui échouaient, même une seule fois, de 0 à 9 999, et trois des quatre finalistes n'ont pas été jugées.
+- **Elle ne tient pas avec toute graine** : quatre échecs connus, et d'autres sans doute, hors des graines essayées.
+- **Les nombres du fichier viennent d'un outil hors du dépôt** ; les tests n'en rejouent que quelques-uns. Hors des tests, les
+  930 000 colonies des échecs et les 3 000 raideurs ont été refaites avec le moteur de cette étape, sous Windows et sous
+  Linux : les mêmes échecs, un par un, et les mêmes raideurs, au bit près.
+- **Une raideur de réseau simulé**, avec les choix du banc : les raideurs d'hyphe, les ponts d'anastomose, des plaques d'une
+  couche. La page n'est essayée par aucun test dans un vrai navigateur.
