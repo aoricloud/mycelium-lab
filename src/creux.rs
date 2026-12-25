@@ -3,8 +3,8 @@
 //! Le même service que [`crate::systeme::resoudre_avec_imposes`] (les déplacements, les réactions, l'énergie, et le
 //! refus d'un mécanisme), pour une matrice symétrique définie positive **creuse** : on ne range que ses termes non
 //! nuls. Le solveur plein de [`crate::systeme`] coûte `n³/3` opérations et `n²` nombres, ce qui le borne à quelques
-//! milliers d'inconnues ; une colonie en volume en a jusqu'à 120 000 (20 000 nœuds, six inconnues chacun), mais chaque
-//! inconnue n'en touche que quelques dizaines.
+//! milliers d'inconnues ; une colonie en volume en a plus de 200 000 (les deux pièces de la page, à la graine 1 : 37 799 et
+//! 38 902 nœuds, six inconnues chacun), mais chaque inconnue n'en touche que quelques dizaines.
 //!
 //! # La méthode
 //!
@@ -729,9 +729,7 @@ fn factoriser(k: &MatriceCreuse, plan: &Plan) -> Option<Facteur> {
         for &c in &chemin {
             let terme = x[c] / diagonale[c];
             x[c] = 0.0;
-            for q in debuts[c]..remplis[c] {
-                x[lignes[q] as usize] -= terme * valeurs[q];
-            }
+            retrancher(&mut x, terme, &lignes[debuts[c]..remplis[c]], &valeurs[debuts[c]..remplis[c]]);
             pivot -= terme * terme;
             // `r < m <= u32::MAX` : `preparer` l'a vérifié.
             lignes[remplis[c]] = r as u32;
@@ -745,6 +743,16 @@ fn factoriser(k: &MatriceCreuse, plan: &Plan) -> Option<Facteur> {
         }
     }
     Some(Facteur { m, diagonale, debuts, lignes, valeurs })
+}
+
+/// Retranche de `x` le produit de `terme` par une colonne de `L`, terme à terme dans l'ordre rangé. Une fonction à part, et
+/// jamais recopiée dans l'appelant, pour l'attente dans la page : le moteur d'Edge ne passe à la version optimisée d'une
+/// fonction WebAssembly qu'à un nouvel appel (Chrome a le même, non mesuré), et la factorisation entière n'en est qu'un.
+#[inline(never)]
+fn retrancher(x: &mut [f64], terme: f64, lignes: &[u32], valeurs: &[f64]) {
+    for (&ligne, &valeur) in lignes.iter().zip(valeurs) {
+        x[ligne as usize] -= terme * valeur;
+    }
 }
 
 impl Facteur {
