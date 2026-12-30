@@ -232,7 +232,7 @@ pub fn matrice_de_raideur(noeuds: &[Noeud3d], poutres: &[Poutre3d]) -> Result<Ma
     // Le motif : un nœud qui porte une poutre a son propre bloc et celui de chaque nœud qu'une poutre lui joint.
     let mut voisins: Vec<Vec<usize>> = vec![Vec::new(); noeuds.len()];
     for p in poutres {
-        poutre_calculee(noeuds, p)?;
+        controler_la_poutre(noeuds, p)?;
         voisins[p.a].extend([p.a, p.b]);
         voisins[p.b].extend([p.a, p.b]);
     }
@@ -258,18 +258,23 @@ pub fn matrice_de_raideur(noeuds: &[Noeud3d], poutres: &[Poutre3d]) -> Result<Ma
     refus.map(|()| matrice)
 }
 
-/// La poutre prête à servir, après contrôle de ses raideurs : sa longueur, sa direction, sa matrice 12 × 12 et ses douze
-/// degrés de liberté `[6a, …, 6a + 5, 6b, …, 6b + 5]`.
-fn poutre_calculee(
-    noeuds: &[Noeud3d],
-    p: &Poutre3d,
-) -> Result<(f64, [f64; 3], Matrice12, [usize; 12]), ErreurPoutres3d> {
+/// La longueur et la direction d'une poutre, après contrôle de ses raideurs : de quoi la refuser, sans calculer sa matrice.
+fn controler_la_poutre(noeuds: &[Noeud3d], p: &Poutre3d) -> Result<(f64, [f64; 3]), ErreurPoutres3d> {
     if !(p.ea.is_finite() && p.ea > 0.0 && p.ei.is_finite() && p.ei > 0.0 && p.gj.is_finite() && p.gj > 0.0) {
         return Err(ErreurPoutres3d::DonneeInvalide(
             "poutre : ea, ei et gj doivent être finis et strictement positifs",
         ));
     }
-    let (longueur, e) = longueur_et_direction(noeuds, p.a, p.b)?;
+    longueur_et_direction(noeuds, p.a, p.b)
+}
+
+/// La poutre prête à servir, après contrôle ([`controler_la_poutre`]) : sa longueur, sa direction, sa matrice 12 × 12 et ses
+/// douze degrés de liberté `[6a, …, 6a + 5, 6b, …, 6b + 5]`.
+fn poutre_calculee(
+    noeuds: &[Noeud3d],
+    p: &Poutre3d,
+) -> Result<(f64, [f64; 3], Matrice12, [usize; 12]), ErreurPoutres3d> {
+    let (longueur, e) = controler_la_poutre(noeuds, p)?;
     let mut ddl = [0; 12];
     for axe in 0..6 {
         (ddl[axe], ddl[6 + axe]) = (6 * p.a + axe, 6 * p.b + axe);

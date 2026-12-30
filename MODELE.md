@@ -3631,7 +3631,7 @@ leurs plaques avec 4 à 8 graines neuves sur 40, et la 77, choisie pour les reli
 # La pièce choisie sur la page (étape 33, marche 5 de la 3D)
 
 **Depuis l'étape 36, la scène 10 montre une autre pièce, la 9850, et le classement a quitté la page** (voir sa section).
-Cette section dit ce que la page montrait de l'étape 33 à l'étape 36 : ses nombres sont ceux du moteur d'alors, où une
+Cette section dit ce que la page montrait de l'étape 33 à l'étape 35 : ses nombres sont ceux du moteur d'alors, où une
 pointe attendait au bord du cube. En restent : les deux cubes côte à côte, la seconde instance, et les deux essais l'un
 après l'autre.
 
@@ -3951,8 +3951,8 @@ spore est au plancher ; le reste est la pièce. Statut **mesuré** ; les tests r
 
 Statut **mesuré**, le 25/12/2026, sur un PC Windows, dans Edge 159 sauf mention ; aucun test ne rejoue les durées.
 
-- **L'attente.** « Écraser les deux » a pris de 3,8 à 5,6 s (huit mesures) ; par exemple 4,7 s (3,3 puis 1,4) avec la graine
-  1, et 4,9 s (3,7 puis 1,2) avec la 5 025 990, qui donne le plus gros réseau vu de la 9850 (42 135 nœuds, sur 110 000
+- **L'attente.** « Écraser les deux » a pris de 3,8 à 6,5 s (huit mesures avant la mise en ligne, huit sur la page en
+  ligne) ; avant, par exemple 4,7 s (3,3 puis 1,4) avec la graine 1, et 4,9 s (3,7 puis 1,2) avec la 5 025 990, qui donne le plus gros réseau vu de la 9850 (42 135 nœuds, sur 110 000
   graines).
 - **La mémoire de l'essai** : 179 Mo au plus, à cette même graine ; la pièce ordinaire, à son plus gros réseau vu (42 947
   nœuds, graine 5 000 697), 163 Mo sous Bun. Selon la graine, c'est plus ou moins qu'avec la page d'avant. Sur les graines 1 à
@@ -3994,3 +3994,86 @@ Quatre aperçus sont refaits (`etape-23-mur-dessus.png`, `etape-23-mur-cote.png`
   Linux : les mêmes échecs, un par un, et les mêmes raideurs, au bit près.
 - **Une raideur de réseau simulé**, avec les choix du banc : les raideurs d'hyphe, les ponts d'anastomose, des plaques d'une
   couche. La page n'est essayée par aucun test dans un vrai navigateur.
+
+# L'objet déposé, découpé en cases (étape 37, marche 6 de la 3D)
+
+On donne au moteur un objet dessiné ailleurs, dans un fichier STL ; il le change en cases, et la colonie pousse dedans. C'est
+un moule de plus (étape 26), donné par la liste de ses cases : le noyau de la colonie, les onze scènes de la page et leurs
+empreintes ne changent pas. Le code est `src/objet3d.rs`. Le banc ne prédit pas la résistance d'un vrai matériau.
+
+## Le fichier
+
+Le STL (3D Systems, 1989) décrit une surface par des triangles, en binaire ou en texte ; la description suivie est celle de
+M. Burns, *Automated Fabrication*, 1993, section 6.5. Les deux écritures d'un même objet donnent les mêmes cases, si le
+texte a assez de chiffres (neuf suffisent). La normale écrite est ignorée : l'ordre des sommets dit le côté du dehors. Le format n'a pas d'unité.
+
+Le fichier vient d'un inconnu : ce qui ne se lit pas est refusé par une erreur, jamais par une panique, et un fichier de plus
+de 32 Mo n'est pas lu.
+
+## La découpe
+
+- **La pose** (choix). L'objet est mis à l'échelle : son plus grand côté fait 32 cases. Ses sommets sont arrondis sur une grille de 1 024 pas par
+  case ; tout le reste se calcule en entiers, sans arrondi.
+- **Une case** (choix) a 512 points d'essai, un tous les huitièmes de case ; elle est prise si 8 au moins sont dans l'objet.
+  Une paroi d'un cinquième de case reste donc d'un seul tenant, même penchée (mesuré sur douze orientations), épaissie à une
+  case ou deux ; plus mince, elle peut se trouer. En échange, un jour plus étroit qu'une case peut se boucher.
+- **Dedans ou dehors.** Une droite part du point ; chaque triangle traversé compte `+1` si elle sort de l'objet, `−1` si elle
+  y entre ; le point est dedans si la somme n'est pas nulle. Des pièces qui se recouvrent donnent leur réunion. Un point qui
+  tombe pile sur une arête est départagé par l'idée de H. Edelsbrunner et E. P. Mücke (*Simulation of Simplicity*, ACM
+  Transactions on Graphics 9(1), 1990) : il est déplacé d'un rien, toujours le même.
+- **Un fichier mal fermé** (dérivé). Si chaque arête est parcourue autant de fois dans un sens que dans l'autre, la surface est
+  fermée, et trois droites, en `x`, en `y` et en `z`, disent la même chose. Sinon, une droite qui n'entre pas
+  autant qu'elle ne sort est passée par un trou : elle ne compte pas, et les autres votent. (Une droite qui passe par deux
+  trous peut se tromper sans se voir ; les deux autres sont là pour la contredire.) Un point est sûr si deux droites au moins
+  comptent et que toutes celles qui comptent s'accordent ; plus d'un point douteux pour cinq dans l'objet, et le fichier est refusé.
+- **D'un seul tenant** (choix). Une colonie part d'une seule spore : seul le plus grand morceau est gardé. Les triangles des
+  autres sont ôtés, quand ils se séparent des siens, et il est redécoupé seul, plus gros.
+
+## La colonie
+
+La spore est au cœur de l'objet : une des cases les plus loin du dehors, comptées de face en face. La nourriture est partout la
+même, comme dans `colonie-cube` ; le thigmotropisme est celui des moules ; il n'y a pas d'anastomose. Le pas est de 0,6 case, et
+la durée de 150 pas (choix) : avec le pas d'une case des moules, la colonie meurt plus souvent près de sa spore, arrêtée contre
+une paroi. L'exemple, `scenarios/objets/champignon.stl`, a 624 triangles et 10 340 cases ; avec la graine 1, la colonie en
+atteint 89 % en 163 711 filaments (`references/colonie-objet.empreinte`).
+
+## Les mesures
+
+Statut **mesuré**, le 29/12/2026, sur un PC Windows ; aucun test ne les rejoue.
+
+- **De vrais fichiers** : 299 fichiers STL de pièces à imprimer, hors du dépôt, de 4 Ko à 7,8 Mo. 297 se découpent, en 0,8 s
+  au plus ; 2 sont refusés parce qu'il n'en reste rien : leurs pièces sont trop minces pour leur étendue. Un seul a des arêtes
+  ouvertes. 225 ont plusieurs morceaux, et 28 gardent moins de 100 cases.
+- **Des fichiers abîmés exprès** : 20 objets épais, dont on ôte ou retourne des triangles au hasard. À 1 % de triangles, les 20
+  se découpent, avec au plus 0,08 % de cases fausses ; à 5 %, 18 sur 20, avec au plus 0,17 % ; à la moitié de triangles
+  retournés, les 20 sont refusés.
+- **La colonie** : six formes (le champignon, une boule, un cube plein, un anneau, une table et un vase) et 300 graines
+  chacune : aucune des 1 800 colonies ne s'est arrêtée près de sa spore ; la moins étendue (le cube plein, graine 47)
+  n'atteint que 6 % des cases, et pousse encore ; la médiane de la part atteinte va de 80 à 90 %.
+
+## Ce que les tests vérifient
+
+- **`etape_37_lecture.rs`** : les deux écritures, leurs variantes, chaque refus et la ligne ou le triangle qu'il nomme, un
+  fichier coupé à chaque octet, des octets au hasard.
+- **`etape_37_decoupe.rs`** : des pavés aux cases connues ; des réunions de tétraèdres contre une règle refaite autrement (des
+  volumes signés, sans droite) ; les trois axes ; une surface intérieure ; des parois d'un cinquième de case, penchées ; des sommets posés sur les points
+  d'essai ; des trous et des triangles retournés ; une planche de plusieurs pièces ; les cases du champignon.
+- **`etape_37_cases.rs`** : le plus grand morceau, la spore, les obstacles, la colonie qui ne sort pas de l'objet et
+  l'empreinte du champignon ; puis les deux corrections du calcul ci-dessous, et le partage des programmes de tests.
+- **`etape_37_bords.rs`** : les bords de ces règles (une égalité des droites, un doute sur cinq, l'arrondi des sommets, la
+  taille maximale). **`etape_37_modele.rs`** : cette section.
+
+## Dans la même étape, sans changer un résultat du calcul
+
+- `MatriceCreuse::depuis_blocs` (`src/creux.rs`) refuse un motif mal rangé, que sa documentation interdisait déjà.
+- `matrice_de_raideur` (`src/poutres3d.rs`) calcule la matrice de chaque poutre une fois, et non deux.
+- `cargo run --example preuve_par_lots` joue la preuve du dépôt, quatre programmes de tests à la fois.
+- La page annonce une attente de 4 à 7 secondes pour « Écraser les deux » (étape 36) : de 3,8 à 6,5 s mesurées.
+
+## Les limites
+
+- **32 cases ne montrent que des formes simples**, et un objet mince et long, un treillis ou une planche de petites pièces s'y
+  perdent, au moins en partie.
+- **Un fichier mal fermé est deviné** : le vote se trompe parfois, sur peu de cases dans les essais ci-dessus.
+- **La forme en cases est un peu plus grosse que l'objet**, d'autant plus qu'il est mince ; ses parties très minces, elle peut
+  les perdre.

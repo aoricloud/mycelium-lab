@@ -51,7 +51,7 @@ anastomose 0.5 10
 duree 100
 ";
 
-/// La variante 77 de la recherche, que la page montrait de l'étape 33 à l'étape 36.
+/// La variante 77 de la recherche, que la page montrait de l'étape 33 à l'étape 35.
 const PIECE_77: &str = "\
 cube 16 16 16
 substrat 1.74 0.15
