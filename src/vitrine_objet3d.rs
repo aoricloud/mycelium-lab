@@ -18,6 +18,12 @@
 //! [`mycelium_objet_exemple`] pose un champignon, embarqué dans le module : la scène a quelque chose à montrer avant tout
 //! dépôt.
 //!
+//! # Les deux colonies
+//!
+//! Deux colonies peuvent pousser dans l'objet posé, et [`mycelium_objet_a_ecraser`] choisit : celle qui le remplit
+//! ([`REGLAGES`], l'étape 37), ou celle qu'on écrase ([`REGLAGES_A_ECRASER`], l'étape 39), qui se soude. Un objet qu'on pose
+//! revient à la première.
+//!
 //! # Les codes de la découpe
 //!
 //! | code | ce que [`mycelium_objet_decouper`] a vu                                      | [`mycelium_objet_detail`]   |
@@ -36,7 +42,9 @@
 
 use std::sync::{Mutex, MutexGuard};
 
-use crate::objet3d::{COTE, Cases, ErreurObjet, OCTETS_MAX, Objet, REGLAGES, decouper, lire_stl};
+use crate::objet3d::{
+    COTE, COUCHES_A_ECRASER, Cases, ErreurObjet, OCTETS_MAX, Objet, REGLAGES, REGLAGES_A_ECRASER, decouper, lire_stl,
+};
 
 /// L'exemple : `scenarios/objets/champignon.stl` déjà découpé, pour que la page n'ait pas à le faire. Le format est celui de
 /// [`lire_l_exemple`] ; un test refait la découpe et compare.
@@ -54,6 +62,8 @@ struct VitrineObjet3d {
     vu: Option<Vu>,
     /// Le nombre qui précise le dernier code de la découpe.
     detail: u32,
+    /// Vrai si la colonie de l'objet posé est celle qu'on écrase.
+    a_ecraser: bool,
 }
 
 /// Ce que la découpe a vu : les champs d'[`Objet`], sans ses cases.
@@ -67,7 +77,7 @@ struct Vu {
 
 /// L'état global de la vitrine de l'objet.
 static VITRINE_OBJET3D: Mutex<VitrineObjet3d> =
-    Mutex::new(VitrineObjet3d { annonces: 0, octets: Vec::new(), cases: None, vu: None, detail: 0 });
+    Mutex::new(VitrineObjet3d { annonces: 0, octets: Vec::new(), cases: None, vu: None, detail: 0, a_ecraser: false });
 
 /// Prend le verrou de l'état global ; un appel qui a paniqué en le tenant ne bloque pas les suivants.
 fn verrou() -> MutexGuard<'static, VitrineObjet3d> {
@@ -79,10 +89,25 @@ fn en_u32(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
-/// Le scénario de la colonie qui pousse dans l'objet posé ([`Cases::scenario`], avec [`REGLAGES`]) ; `None` si aucun objet
-/// n'est posé, ou s'il n'a aucune case.
+/// Le scénario de la colonie qui pousse dans l'objet posé ([`Cases::scenario`], avec [`REGLAGES`], ou [`REGLAGES_A_ECRASER`]
+/// après [`mycelium_objet_a_ecraser`]) ; `None` si aucun objet n'est posé, ou s'il n'a aucune case.
 pub fn scenario_de_l_objet_pose() -> Option<String> {
-    verrou().cases.as_ref()?.scenario(REGLAGES)
+    let vitrine = verrou();
+    vitrine.cases.as_ref()?.scenario(if vitrine.a_ecraser { REGLAGES_A_ECRASER } else { REGLAGES })
+}
+
+/// Choisit la colonie des prochains démarrages dans l'objet posé : celle qu'on écrase si `oui` n'est pas nul, celle qui le
+/// remplit sinon. Rend 1, ou 0 sans rien changer si `oui` n'est pas nul et qu'aucun objet n'est posé, ou que l'objet a moins
+/// de [`COUCHES_A_ECRASER`] couches en hauteur : il n'y aurait rien entre les deux plaques.
+#[unsafe(no_mangle)]
+pub extern "C" fn mycelium_objet_a_ecraser(oui: u32) -> u32 {
+    let mut vitrine = verrou();
+    let assez_haut = vitrine.cases.as_ref().is_some_and(|cases| cases.profondeur >= COUCHES_A_ECRASER);
+    if oui != 0 && !assez_haut {
+        return 0;
+    }
+    vitrine.a_ecraser = oui != 0;
+    1
 }
 
 /// Annonce un fichier de `octets` octets, et oublie ce qui avait été donné du précédent. Rend 1 si la page peut les donner,
@@ -141,7 +166,7 @@ pub extern "C" fn mycelium_objet_decouper() -> u32 {
 pub extern "C" fn mycelium_objet_exemple() -> u32 {
     let Some((cases, vu)) = lire_l_exemple(EXEMPLE) else { return 0 };
     let mut vitrine = verrou();
-    (vitrine.cases, vitrine.vu, vitrine.detail) = (Some(cases), Some(vu), 0);
+    (vitrine.cases, vitrine.vu, vitrine.detail, vitrine.a_ecraser) = (Some(cases), Some(vu), 0, false);
     1
 }
 
@@ -179,6 +204,7 @@ impl VitrineObjet3d {
                     morceaux: en_u32(objet.morceaux),
                 });
                 self.cases = Some(objet.cases);
+                self.a_ecraser = false;
                 (1, 0)
             }
             Err(ErreurObjet::TropGros) => (2, 0),
@@ -211,6 +237,7 @@ pub extern "C" fn mycelium_objet_poser(largeur: u32, hauteur: u32, profondeur: u
     let mut vitrine = verrou();
     vitrine.cases = Some(Cases { largeur, hauteur, profondeur, libres: vec![false; largeur * hauteur * profondeur] });
     vitrine.vu = None;
+    vitrine.a_ecraser = false;
     1
 }
 

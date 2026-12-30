@@ -43,7 +43,8 @@
 //! recherche l'écrit ; la scène 9 en est la variante 0. De l'étape 33 à l'étape 35, la scène 10 était la variante 77.
 //!
 //! La scène 11 est la colonie qui pousse dans l'objet de [`crate::vitrine_objet3d`], un fichier STL découpé en cases. Elle
-//! n'existe que si un objet est posé : avant, [`mycelium_colonie_choisir`] la refuse comme un numéro inconnu.
+//! n'existe que si un objet est posé : avant, [`mycelium_colonie_choisir`] la refuse comme un numéro inconnu. Deux colonies
+//! peuvent y pousser, celle qui remplit l'objet et celle qu'on écrase ([`crate::vitrine_objet3d::mycelium_objet_a_ecraser`]).
 //!
 //! Ces numéros sont fixes : la page et les tests les emploient. Avant tout choix, la scène est la 0. Choisir n'agit
 //! pas sur la colonie en cours : le choix ne vaut que pour le **prochain** [`mycelium_colonie_demarrer`], et il tient
