@@ -3,13 +3,14 @@
 //!
 //! Ils font pour la pièce ce que `etape_28_page.rs` fait pour les moules :
 //!
-//! 1. le `<select id="scene">` de `colonie.html` a onze `<option>`, de valeurs `"0"` à `"10"`, et la dixième est
+//! 1. le `<select id="scene">` de `colonie.html` a douze `<option>`, de valeurs `"0"` à `"11"`, et la dixième est
 //!    « La pièce écrasée » ; le code de `colonie.js` porte l'empreinte de `references/colonie-piece.empreinte` ;
 //! 2. `colonie.html` a les seize éléments de la pièce, du bouton « Écraser » à la légende des efforts, et
 //!    `colonie.js` les demande par `getElementById` ;
 //! 3. la page dit ce que le chiffre est et n'est pas : la raideur du réseau simulé, pas celle d'un vrai
 //!    champignon, une case valant 7 µm, et les ponts d'anastomose qui la multiplient ;
-//! 4. l'essai part dans un seul fil, `new Worker("ecrasement.js")`, qui n'emploie que le module : ni `fetch`, ni
+//! 4. l'essai part dans un seul fil, `new Worker("ecrasement.js")` (l'autre `new Worker` de la page lit un objet déposé :
+//!    `etape_38_page.rs`), qui n'emploie que le module : ni `fetch`, ni
 //!    `import`, ni `.wasm` dans son code, et chaque nom `mycelium_…` qu'il emploie est une exportation du module ;
 //! 5. la page lit ses nombres dans le module, et n'écrit aucune des valeurs du prototype en dur ;
 //! 6. les deux scripts sont du JavaScript valide, quand Node est là : `node --check`.
@@ -20,8 +21,8 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::process::Command;
 
-/// Les onze valeurs du `<select id="scene">`, dans l'ordre de la page.
-const VALEURS_DES_SCENES: [&str; 11] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
+/// Les douze valeurs du `<select id="scene">`, dans l'ordre de la page.
+const VALEURS_DES_SCENES: [&str; 12] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"];
 
 /// Les seize éléments que la page de la pièce demande : le bouton, les mesures, le nuage et ses légendes.
 const IDS_DE_LA_PIECE: [&str; 16] = [
@@ -365,7 +366,7 @@ fn node_est_la() -> bool {
 // Les tests.
 // ---------------------------------------------------------------------------------------------------------------
 
-/// 1. Le `<select id="scene">` a onze `<option>`, de valeurs `"0"` à `"10"` ; la dixième contient
+/// 1. Le `<select id="scene">` a douze `<option>`, de valeurs `"0"` à `"11"` ; la dixième contient
 ///    `>La pièce écrasée</option>` ; le code de `colonie.js` contient, entre guillemets, l'empreinte de
 ///    `references/colonie-piece.empreinte`.
 #[test]
@@ -373,7 +374,11 @@ fn node_est_la() -> bool {
 fn la_dixieme_scene_est_la_piece_ecrasee() {
     let html = lire_page("colonie.html");
     let options = options_et_leurs_textes(&html, "scene");
-    assert_eq!(options.len(), VALEURS_DES_SCENES.len(), "le <select id=\"scene\"> n'a pas onze <option> : {options:?}");
+    assert_eq!(
+        options.len(),
+        VALEURS_DES_SCENES.len(),
+        "le <select id=\"scene\"> n'a pas douze <option> : {options:?}"
+    );
 
     for (position, valeur) in VALEURS_DES_SCENES.iter().enumerate() {
         let (balise, _) = &options[position];
@@ -448,7 +453,7 @@ fn la_page_dit_ce_que_le_chiffre_est_et_n_est_pas() {
     );
 }
 
-/// 4. Le code de `colonie.js` a un seul `new Worker(`, et c'est `new Worker("ecrasement.js")` ; tout nom
+/// 4. Le code de `colonie.js` a un seul `new Worker("ecrasement.js")`, et deux `new Worker(` en tout ; tout nom
 ///    `mycelium_…` des deux codes est une fonction exportée par `docs/mycelium.wasm` ; et le fil n'emploie ni
 ///    `fetch(`, ni `import`, ni `.wasm`.
 #[test]
@@ -457,10 +462,11 @@ fn le_fil_de_l_essai_n_emploie_que_le_module() {
     let code_page = lire_le_code_de_colonie_js();
     let code_fil = lire_le_code_du_fil();
 
-    assert_eq!(code_page.matches("new Worker(").count(), 1, "colonie.js n'a pas un seul « new Worker( »");
-    assert!(
-        code_page.contains("new Worker(\"ecrasement.js\")"),
-        "colonie.js ne lance pas new Worker(\"ecrasement.js\")"
+    assert_eq!(code_page.matches("new Worker(").count(), 2, "colonie.js n'a pas deux « new Worker( »");
+    assert_eq!(
+        code_page.matches("new Worker(\"ecrasement.js\")").count(),
+        1,
+        "colonie.js ne lance pas new Worker(\"ecrasement.js\") à un seul endroit"
     );
     assert!(code_page.contains("module: vue.compile"), "colonie.js n'envoie pas « module: vue.compile » au fil");
     assert!(

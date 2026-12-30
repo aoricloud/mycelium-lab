@@ -3,7 +3,7 @@
 //!
 //! Ils font pour la pièce choisie ce que `etape_31_page.rs` fait pour la pièce écrasée :
 //!
-//! 1. le `<select id="scene">` de `colonie.html` a onze `<option>`, de valeurs `"0"` à `"10"`, la onzième est
+//! 1. le `<select id="scene">` de `colonie.html` a douze `<option>`, de valeurs `"0"` à `"11"`, la onzième est
 //!    « La pièce choisie et l'ordinaire », et le code de `colonie.js` porte les empreintes des deux pièces et les
 //!    constantes des moules et de la scène choisie ;
 //! 2. `colonie.html` a les dix-huit éléments de la pièce choisie, et `colonie.js` les demande par `getElementById` ;
@@ -22,8 +22,8 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::process::Command;
 
-/// Les onze valeurs du `<select id="scene">`, dans l'ordre de la page.
-const VALEURS_DES_SCENES: [&str; 11] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
+/// Les douze valeurs du `<select id="scene">`, dans l'ordre de la page.
+const VALEURS_DES_SCENES: [&str; 12] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"];
 
 /// Les dix-huit éléments que la page de la pièce choisie demande.
 const IDS_DE_LA_PIECE_CHOISIE: [&str; 18] = [
@@ -370,7 +370,7 @@ fn node_est_la() -> bool {
 // Les tests.
 // ---------------------------------------------------------------------------------------------------------------
 
-/// 1. Le `<select id="scene">` a onze `<option>`, de valeurs `"0"` à `"10"` ; la onzième est « La pièce choisie et
+/// 1. Le `<select id="scene">` a douze `<option>`, de valeurs `"0"` à `"11"` ; la onzième est « La pièce choisie et
 ///    l'ordinaire » ; le code porte, entre guillemets, l'empreinte de `references/colonie-piece-9850.empreinte` après
 ///    celle de `references/colonie-piece.empreinte` ; il porte `MOULES` et `SCENE_CHOISIE`.
 #[test]
@@ -378,7 +378,11 @@ fn node_est_la() -> bool {
 fn la_onzieme_scene_est_la_piece_choisie() {
     let html = lire_fichier("docs/colonie.html");
     let options = options_et_leurs_textes(&html, "scene");
-    assert_eq!(options.len(), VALEURS_DES_SCENES.len(), "le <select id=\"scene\"> n'a pas onze <option> : {options:?}");
+    assert_eq!(
+        options.len(),
+        VALEURS_DES_SCENES.len(),
+        "le <select id=\"scene\"> n'a pas douze <option> : {options:?}"
+    );
 
     for (position, valeur) in VALEURS_DES_SCENES.iter().enumerate() {
         let (balise, _) = &options[position];
@@ -419,8 +423,8 @@ fn la_onzieme_scene_est_la_piece_choisie() {
     let sans_blancs_du_code = sans_blancs(&code);
     assert!(
         sans_blancs_du_code
-            .contains("const MOULES = [false, false, false, false, false, true, true, true, true, false, true];"),
-        "colonie.js ne porte pas « const MOULES = [false, false, false, false, false, true, true, true, true, false, true]; »"
+            .contains("const MOULES = [false, false, false, false, false, true, true, true, true, false, true, true];"),
+        "colonie.js ne porte pas « const MOULES = [false, false, false, false, false, true, true, true, true, false, true, true]; »"
     );
     assert!(
         sans_blancs_du_code.contains("const SCENE_CHOISIE = 10;"),

@@ -364,6 +364,27 @@
   .comparaison td, .tableau td { color: var(--mesure); }
   .tableau tr.montree th, .tableau tr.montree td { color: var(--accent); }
   .defile { overflow-x: auto; margin-top: 0.6rem; }
+  .depot {
+    display: grid;
+    gap: 0.35rem;
+    margin-bottom: 0.7rem;
+    padding: 1rem;
+    border: 1px dashed rgba(207, 232, 168, 0.4);
+    border-radius: 12px;
+    font-size: 0.85rem;
+    line-height: 1.45;
+    text-align: center;
+    color: var(--encre);
+    cursor: pointer;
+  }
+
+  .depot:hover, .depot.survole { background: rgba(207, 232, 168, 0.1); }
+  .depot:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .depot small { color: var(--encre-douce); }
+  .depot input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  #exemple { width: 100%; margin-top: 0.8rem; }
+  #etat-objet { margin-bottom: 0.6rem; }
+  #nom-objet { overflow-wrap: anywhere; }
   .choix { margin-top: clamp(1rem, 2.5vw, 1.75rem); }
   .choix .note { max-width: 78ch; }
   .choix a { color: var(--accent); }
@@ -372,16 +393,17 @@
 <body>
 <main class="page">
   <a class="retour" href="index.html">← La colonie en 2D</a>
-  <p class="surtitre">Mycelium Lab · la 3D, de la deuxième à la cinquième marche</p>
+  <p class="surtitre">Mycelium Lab · la 3D, de la deuxième à la sixième marche</p>
   <h1>La colonie dans le cube</h1>
   <p class="chapeau">Le vrai moteur de Mycelium, en volume : une colonie pousse dans un cube de 32 cases de côté
-    (16 pour le labyrinthe et les pièces).
+    (16 pour le labyrinthe et les pièces), ou dans la boîte de votre objet.
     Chaque filament est tracé tel que le moteur l'a laissé, calculé ici par le même code que les tests, au bit près.
     La nourriture y diffuse comme dans <a href="cube.html">le cube de nourriture</a>. Cinq scènes : la nourriture
     partout, une goutte, une goutte que les pointes sentent, un mur percé d'une fenêtre, et des filaments qui se
     soudent. Puis quatre moules, que la colonie remplit en partie : une boule, un anneau, une brique creuse et un
     labyrinthe. Puis une pièce, que l'on écrase entre deux plaques pour lire sa raideur. Enfin, à côté d'elle, une pièce
-    choisie dans une recherche pour sa raideur. Faites tourner le cube à la souris ou au doigt.</p>
+    choisie dans une recherche pour sa raideur. Et un objet à vous : déposez un fichier STL, la colonie pousse dedans.
+    Faites tourner le cube à la souris ou au doigt.</p>
 
   <div class="atelier">
     <figure class="cadre">
@@ -416,6 +438,7 @@
             <option value="8">Le moule : un labyrinthe</option>
             <option value="9">La pièce écrasée</option>
             <option value="10">La pièce choisie et l'ordinaire</option>
+            <option value="11">Votre objet (un fichier STL)</option>
           </select>
         </label>
         <p class="description" id="description"></p>
@@ -432,6 +455,30 @@
         </label>
         <p class="note">La graine fixe le hasard de la marche : même graine, même colonie. La référence est celle de la
           graine 1.</p>
+      </section>
+
+      <section class="bloc" id="bloc-objet" hidden>
+        <h2>Votre objet</h2>
+        <label class="depot" id="depot">
+          <span>Déposez un fichier STL ici, ou choisissez-le</span>
+          <small>32 Mo au plus. Il est lu dans votre navigateur et n'est envoyé nulle part.</small>
+          <input id="fichier" type="file" accept=".stl,model/stl">
+        </label>
+        <p class="etat" id="etat-objet" role="status"></p>
+        <dl class="mesures">
+          <div class="large"><dt>L'objet</dt><dd><output id="nom-objet">—</output></dd></div>
+          <div><dt>Sa boîte, en cases</dt><dd><output id="boite-objet">—</output></dd></div>
+          <div><dt>Cases de l'objet</dt><dd><output id="cases-objet">—</output></dd></div>
+          <div><dt>Une case mesure</dt><dd><output id="cote-objet">—</output></dd></div>
+          <div><dt>Triangles</dt><dd><output id="triangles-objet">—</output></dd></div>
+          <div class="large"><dt>Sa surface</dt><dd><output id="surface-objet">—</output></dd></div>
+          <div class="large"><dt>D'un seul tenant</dt><dd><output id="morceaux-objet">—</output></dd></div>
+        </dl>
+        <p class="note">L'objet est mis à l'échelle : 32 cases à son plus grand côté, parfois moins si des parties trop
+          minces se perdent. Seules les formes simples se reconnaissent. Une case est prise dès que l'objet en occupe un petit
+          coin : une paroi mince reste, épaissie ; une paroi de moins d'un cinquième de case peut se trouer, et un jour étroit
+          peut se boucher. Un fichier STL n'a pas d'unité ; c'est souvent le millimètre.</p>
+        <button id="exemple" type="button">Revenir au champignon</button>
       </section>
 
       <section class="bloc" id="bloc-piece" hidden>
@@ -511,7 +558,7 @@
         </dl>
         <p class="note">Un filament est un segment laissé par une pointe pendant un pas ; une ramification fait naître
           une pointe ; une soudure (une anastomose) l'arrête contre un autre filament. L'espace atteint est la part des
-          cases libres (le cube moins ses obstacles) où finit au moins un filament. L'empreinte résume l'état au
+          cases libres (le cube, ou la boîte de l'objet, moins ses obstacles) où finit au moins un filament. L'empreinte résume l'état au
           bit près.</p>
       </section>
     </div>

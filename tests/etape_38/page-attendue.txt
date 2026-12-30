@@ -1,0 +1,33 @@
+scene_3=bloc caché
+exemple=bloc montré, fils 0
+exemple_bloc=un champignon, l'exemple de la page | 31 × 31 × 32 | 10 340 | 1,438 unité du fichier | 624 | fermée | oui
+exemple_debut_etat=La colonie part du cœur de l'objet. [etat]
+exemple_etat=À la fin, la colonie atteint 89 % des cases de l'objet. [etat]
+exemple_fin=pas 150 / 150 ; filaments 163711 ; 88.9 % ; C'est l'empreinte de référence : la colonie du moteur natif, au bit près.
+bon_pendant_etat=Lecture de « <img src=x onerror=alert(1)>.stl »… [etat calcul]
+bon_bloc=<img src=x onerror=alert(1)>.stl | 32 × 6 × 9 | 1 728 | 1 024 unités du fichier | 15 | mal fermée (3 arêtes en défaut) : le dedans est deviné, à la majorité de trois directions | non : 2 morceaux une fois découpé ; seul le plus grand est gardé
+bon_etat=À la fin, la colonie atteint 79 % des cases de l'objet. [etat]
+bon_fin=pas 150 / 150 ; filaments 39113 ; 78.5 % ; Pas de référence pour un objet déposé.
+graine_8_fin=pas 150 / 150 ; filaments 47757 ; 76.3 % ; Pas de référence pour un objet déposé.
+mauvais_etat=« mauvais.stl » est refusé : il commence comme un STL en texte, et ne se lit plus à la ligne 54. L'objet d'avant reste montré. [etat refus]
+mauvais_bloc=<img src=x onerror=alert(1)>.stl | 32 × 6 × 9 | 1 728 | 1 024 unités du fichier | 15 | mal fermée (3 arêtes en défaut) : le dedans est deviné, à la majorité de trois directions | non : 2 morceaux une fois découpé ; seul le plus grand est gardé
+mauvais_fin=pas 150 / 150 ; filaments 39113 ; 78.5 % ; Pas de référence pour un objet déposé.
+gros_etat=« gros.stl » est refusé : il est trop gros : 32 Mo au plus. L'objet d'avant reste montré. [etat refus]
+gros_fils=0
+illisible_etat=« parti.stl » est refusé : le navigateur n'a pas pu le lire (fichier introuvable). L'objet d'avant reste montré. [etat refus]
+lent_pendant_etat=Lecture de « lent.stl »… [etat calcul]
+lent_etat=« lent.stl » est refusé : sa lecture n'a pas abouti en 20 secondes. L'objet d'avant reste montré. [etat refus]
+lent_garde=20 secondes, fils arrêtés 1
+lent_bloc=<img src=x onerror=alert(1)>.stl | 32 × 6 × 9 | 1 728 | 1 024 unités du fichier | 15 | mal fermée (3 arêtes en défaut) : le dedans est deviné, à la majorité de trois directions | non : 2 morceaux une fois découpé ; seul le plus grand est gardé
+deux_arretes=1
+deux_bloc=second.stl | 32 × 6 × 9 | 1 728 | 1 024 unités du fichier | 15 | mal fermée (3 arêtes en défaut) : le dedans est deviné, à la majorité de trois directions | non : 2 morceaux une fois découpé ; seul le plus grand est gardé
+glisse_texte=dragover laissé, zone éteinte ; drop laissé, zone éteinte
+glisse_fichier=dragenter retenu, zone allumée ; dragleave retenu, zone éteinte ; dragover retenu, zone allumée ; drop retenu, zone éteinte
+glisse_scene=11
+glisse_bloc=barreau.stl | 1 × 1 × 32 | 32 | 4 unités du fichier | 12 | fermée | oui
+morte_etat=Avec la graine 47, la colonie s'est arrêtée près de sa spore, contre une paroi : essayez une autre graine. [etat]
+morte_fin=pas 150 / 150 ; filaments 0 ; 0.0 % ; Pas de référence pour un objet déposé.
+retour_bloc=un champignon, l'exemple de la page | 31 × 31 × 32 | 10 340 | 1,438 unité du fichier | 624 | fermée | oui
+retour_fin=pas 150 / 150 ; filaments 163711 ; 88.9 % ; C'est l'empreinte de référence : la colonie du moteur natif, au bit près.
+scene_5=bloc caché
+gardes=0
