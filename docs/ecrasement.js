@@ -6,6 +6,10 @@
 // (`mycelium_colonie_ecraser`) et renvoie les nombres du moteur tels quels, dans des tableaux. Il ne calcule rien
 // lui-même : il ne fait que lire. La page l'arrête dès qu'il a répondu, et sa mémoire est rendue.
 //
+// L'objet déposé (étape 39) : la scène 11 n'existe que si un objet est posé. La page envoie donc d'abord ses cases, dans un
+// message à part (`objet` : ses `dimensions` et ses `rangees`, une rangée de 32 cases par nombre), que le fil repose avant de
+// choisir la scène.
+//
 // Ce qu'il renvoie : `{ issue, duree, memoire, raideur, newtons, densite, tenus, pousses, ponts, termes, effortMax,
 // delta, noeuds, deplacements, bouts, efforts }`, où `noeuds` et `deplacements` ont trois nombres par nœud (x, y, z, en
 // cases ; u, v, w, en cases), `bouts` deux indices de nœud par poutre et `efforts` l'effort normal de chaque poutre
@@ -21,10 +25,25 @@ function lireEmpreinte(m) {
   return texte;
 }
 
+/** Les cases de l'objet déposé, si la page les a envoyées. */
+let objet = null;
+
 self.onmessage = async (evenement) => {
+  if (evenement.data.objet) {
+    objet = evenement.data.objet;
+    return;
+  }
   const { module, scene, graine, pas, empreinte } = evenement.data;
+  // L'objet de cette demande est celui d'avant elle : un message venu pendant que le module naît n'y change rien.
+  const pose = objet;
   try {
     const m = (await WebAssembly.instantiate(module, {})).exports;
+    if (pose) {
+      const [largeur, hauteur, profondeur] = pose.dimensions;
+      m.mycelium_objet_poser(largeur, hauteur, profondeur);
+      pose.rangees.forEach((mot, i) => m.mycelium_objet_poser_rangee(i % hauteur, Math.floor(i / hauteur), mot));
+      if (m.mycelium_objet_a_ecraser(1) >>> 0 !== 1) throw new Error("le moteur refuse l'objet");
+    }
     if (m.mycelium_colonie_choisir(scene) >>> 0 !== 1) {
       throw new Error(`le moteur refuse la scène ${scene}`);
     }

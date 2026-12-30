@@ -90,6 +90,17 @@ pub const DOUTE_MAX: usize = 5;
 pub const REGLAGES: &str =
     "substrat 1.0 0.15\ncroissance 0.6 12 35 20\ncouplage 0.1 0.5\nthigmotropisme 35\nduree 150\n";
 
+/// Les lignes du scénario de la colonie qu'on écrase : celles de [`REGLAGES`], avec le pas d'une case des moules, et
+/// l'anastomose de la pièce (`colonie-piece`). Un choix : la colonie de [`REGLAGES`], sans soudures, laisse des segments de
+/// longueur nulle là où elle a épuisé la nourriture, et l'essai la refuse presque toujours ; avec les soudures et le pas de 0,6
+/// case, une boule demande jusqu'à 17,6 millions de termes à factoriser (trois graines), près du plafond
+/// ([`crate::creux::TERMES_MAX`]), contre 6,9 millions au plus au pas d'une case (cent graines).
+pub const REGLAGES_A_ECRASER: &str =
+    "substrat 1.0 0.15\ncroissance 1.0 12 35 20\ncouplage 0.1 0.5\nanastomose 0.5 10\nthigmotropisme 35\nduree 150\n";
+
+/// Le moins de couches de cases, en hauteur, pour écraser un objet : une pour chaque plaque, et une entre les deux.
+pub const COUCHES_A_ECRASER: usize = 3;
+
 /// Un triangle : ses trois sommets, dans l'ordre du fichier.
 pub type Triangle = [[f32; 3]; 3];
 
