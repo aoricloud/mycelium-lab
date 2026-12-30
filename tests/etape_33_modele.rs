@@ -7,7 +7,7 @@
 //!    d'alors (`colonie-piece-77`, `variante 77`, `640 cases`, `graine 150`), le classement dans le module
 //!    (`recherche-raideur.txt`, `vitrine_recherche`), la page (`Écraser les deux`, `seconde instance`, `l'une après
 //!    l'autre`, `page-wasm.mjs`), les statuts (`calculé`, `mesuré`) et les limites (`« tenir »`, `pas d'un vrai
-//!    matériau`), et que l'étape 36 a changé la pièce et retiré le classement ; `src/lib.rs` dit « parmi onze » et ne
+//!    matériau`), et que l'étape 36 a changé la pièce et retiré le classement ; `src/lib.rs` dit « parmi douze » et ne
 //!    déclare plus `vitrine_recherche`.
 //!
 //! Il n'emploie aucune fonction de `f64`.
@@ -66,6 +66,6 @@ fn la_section_de_modele_md_dit_la_scene_le_classement_les_statuts_et_les_limites
     }
 
     let lib = lire_fichier("src/lib.rs");
-    assert!(lib.contains("parmi onze"), "la doc de `vitrine_colonie3d` dans src/lib.rs ne dit pas « parmi onze »");
+    assert!(lib.contains("parmi douze"), "la doc de `vitrine_colonie3d` dans src/lib.rs ne dit pas « parmi douze »");
     assert!(!lib.contains("vitrine_recherche"), "src/lib.rs parle encore de `vitrine_recherche`, retiré à l'étape 36");
 }

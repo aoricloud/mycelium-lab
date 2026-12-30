@@ -7,7 +7,7 @@
 //! 2. `colonie.js` emploie `mycelium_colonie_part_remplie`, et chaque nom `mycelium_…` qu'il emploie est une
 //!    exportation de `docs/mycelium.wasm` ;
 //! 3. les empreintes écrites dans `colonie.js` (chaque suite de 64 chiffres hexadécimaux), lues dans l'ordre du
-//!    fichier, sont celles des onze scènes dans l'ordre de leurs numéros, la sixième à la neuvième celles de
+//!    fichier, sont celles des douze scènes dans l'ordre de leurs numéros, la sixième à la neuvième celles de
 //!    `references/colonie-boule`, `colonie-tore`, `colonie-coquille` et `colonie-labyrinthe` ;
 //! 4. `colonie.html` a des éléments d'ids « part » et « legende-moule », et `colonie.js` les demande par
 //!    `getElementById` ;
@@ -22,9 +22,9 @@ use std::process::Command;
 /// La fonction nouvelle que la page emploie pour l'espace atteint : le moteur calcule, la page dessine.
 const FONCTION_PART_REMPLIE: &str = "mycelium_colonie_part_remplie";
 
-/// Les onze empreintes de référence, dans l'ordre des numéros de scène (0 à 10) : la page prend la sienne par le
+/// Les douze empreintes de référence, dans l'ordre des numéros de scène (0 à 11) : la page prend la sienne par le
 /// numéro de la scène.
-const REFERENCES_DES_SCENES: [&str; 11] = [
+const REFERENCES_DES_SCENES: [&str; 12] = [
     "colonie-cube.empreinte",
     "colonie-goutte.empreinte",
     "colonie-chimio.empreinte",
@@ -36,6 +36,7 @@ const REFERENCES_DES_SCENES: [&str; 11] = [
     "colonie-labyrinthe.empreinte",
     "colonie-piece.empreinte",
     "colonie-piece-9850.empreinte",
+    "colonie-objet.empreinte",
 ];
 
 /// Les éléments que la page demande pour l'espace atteint et la légende du moule.
@@ -354,22 +355,22 @@ fn colonie_js_emploie_part_remplie_et_les_exportations_du_module() {
     assert!(employes.contains(FONCTION_PART_REMPLIE), "colonie.js n'emploie pas {FONCTION_PART_REMPLIE}");
 }
 
-/// 3. Les empreintes écrites dans `colonie.js`, lues dans l'ordre du fichier, sont celles des onze scènes dans
+/// 3. Les empreintes écrites dans `colonie.js`, lues dans l'ordre du fichier, sont celles des douze scènes dans
 ///    l'ordre de leurs numéros : `colonie-cube`, `colonie-goutte`, `colonie-chimio`, `colonie-mur`,
 ///    `colonie-anastomose`, `colonie-boule`, `colonie-tore`, `colonie-coquille`, `colonie-labyrinthe`.
 #[test]
 #[cfg_attr(not(feature = "etape-28"), ignore)]
-fn colonie_js_ecrit_les_empreintes_des_onze_scenes_dans_l_ordre() {
+fn colonie_js_ecrit_les_empreintes_des_douze_scenes_dans_l_ordre() {
     let ecrites = empreintes_dans_l_ordre(&lire_le_code_de_colonie_js());
     assert_eq!(
         ecrites.len(),
         REFERENCES_DES_SCENES.len(),
-        "colonie.js n'écrit pas onze empreintes, dans l'ordre : {ecrites:?}"
+        "colonie.js n'écrit pas douze empreintes, dans l'ordre : {ecrites:?}"
     );
     let attendues: Vec<String> = REFERENCES_DES_SCENES.iter().map(|nom| lire_empreinte_de_reference(nom)).collect();
     assert_eq!(
         ecrites, attendues,
-        "les empreintes écrites dans colonie.js, dans l'ordre, ne sont pas celles des onze scènes"
+        "les empreintes écrites dans colonie.js, dans l'ordre, ne sont pas celles des douze scènes"
     );
 }
 
