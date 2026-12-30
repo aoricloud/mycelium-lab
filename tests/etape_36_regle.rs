@@ -19,7 +19,7 @@ use mycelium_lab::contact3d::{Traversee3d, traverser_3d};
 use mycelium_lab::moule3d::developper_3d;
 use mycelium_lab::vitrine_colonie3d::{EcarteePiece, lire_nuage_piece};
 
-/// Les onze scènes de la page, dans l'ordre de leurs numéros.
+/// Les onze scènes de la page qui ont un fichier, dans l'ordre de leurs numéros.
 const SCENES: [&str; 11] =
     ["cube", "goutte", "chimio", "mur", "anastomose", "boule", "tore", "coquille", "labyrinthe", "piece", "piece-9850"];
 

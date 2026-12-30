@@ -4077,3 +4077,49 @@ Statut **mesuré**, le 29/12/2026, sur un PC Windows ; aucun test ne les rejoue.
 - **Un fichier mal fermé est deviné** : le vote se trompe parfois, sur peu de cases dans les essais ci-dessus.
 - **La forme en cases est un peu plus grosse que l'objet**, d'autant plus qu'il est mince ; ses parties très minces, elle peut
   les perdre.
+
+# L'objet déposé sur la page (étape 38, marche 6 de la 3D)
+
+La page de la colonie a une douzième scène, « Votre objet » : on dépose un fichier STL dans son bloc, ou n'importe où sur la
+page, et la colonie pousse dedans. Avant tout dépôt, l'objet est le champignon de l'étape 37, embarqué déjà découpé
+(`references/objet-champignon.txt`).
+
+## Le chemin d'un fichier
+
+1. **La page** (`docs/colonie.js`) regarde sa taille, sans le lire : plus de 32 Mo, il est refusé.
+2. **Un fil à part** (`docs/decoupe.js`), avec sa propre instance du module, lit le fichier dans le navigateur, le donne au
+   moteur quatre octets à la fois et le fait découper (`src/vitrine_objet3d.rs`). Rien ne part ailleurs : ni la page ni le fil
+   n'envoient le fichier, et un test cherche dans leur texte de quoi le faire.
+3. **La page** reçoit les cases, une rangée de 32 par nombre, et les pose dans son instance : la scène 11 est la colonie de
+   `Cases::scenario`. Elle n'existe que si un objet est posé.
+
+Un fil qui n'a pas répondu en 20 secondes est arrêté. Un fichier refusé laisse l'objet d'avant, et la page dit pourquoi en une
+phrase. Le nom du fichier s'écrit comme du texte, jamais comme du HTML.
+
+L'empreinte d'une colonie est désormais calculée une fois, au premier de ses huit mots, et gardée jusqu'à ce que la colonie
+change : pour un cube plein, la fin de la scène figeait la page plus d'une seconde.
+
+## Les mesures
+
+Statut **mesuré**, le 29/12/2026, dans Edge sans fenêtre sur un PC Windows ; aucun test ne les rejoue.
+
+- **L'attente**, du dépôt à la colonie : de 0,3 à 0,9 s pour cinq objets, du vase au cube plein, dont un vrai
+  fichier de 7,8 Mo.
+- **Le plus long arrêt de l'image** : 0,22 s, au départ du cube plein, le plus gros objet possible. La découpe se fait dans
+  un fil à part, et l'exemple est embarqué déjà découpé.
+- **Le pire fichier essayé**, 32 Mo de grands triangles : le fil est arrêté à 20 secondes, sans arrêt
+  visible de l'image (5 ms).
+
+## Ce que les tests vérifient
+
+- **`etape_38_pont.rs`** : la scène 11 et l'objet posé, les octets, les codes de refus, les cases reposées, l'empreinte gardée.
+- **`etape_38_artefact.rs`** : le vrai module et le vrai fil, sous Node, donnent les nombres et les colonies du moteur natif, sur
+  des fichiers au hasard, bons et mauvais.
+- **`etape_38_page.rs`** : la page jouée sans navigateur : dépôts, refus, fil trop lent, deux fichiers coup sur coup, fichier
+  lâché sur la page. **`etape_38_bords.rs`** : les bords du pont. **`etape_38_modele.rs`** :
+  cette section.
+
+## Les limites
+
+- **On ne peut pas encore écraser son objet**, ni le tourner avant la découpe.
+- **Rien n'est mesuré sur un téléphone**, ni dans Firefox, Safari ou Chrome.

@@ -1,4 +1,4 @@
-//! La colonie en volume pilotée par des nombres seulement, pour une page web : de la deuxième à la cinquième marche
+//! La colonie en volume pilotée par des nombres seulement, pour une page web : de la deuxième à la sixième marche
 //! de la 3D.
 //!
 //! Ce module suit [`crate::vitrine_cube`] : il est compilé en natif (les tests appellent ses fonctions comme
@@ -19,10 +19,10 @@
 //! la scène choisie, au temps 0, avec la graine donnée. Le verrou garde avec elle les soudures relevées depuis le
 //! démarrage, et le numéro de la scène que construira le prochain démarrage.
 //!
-//! # Les onze scènes
+//! # Les douze scènes
 //!
-//! Les onze fichiers de `scenarios/` que montre la page sont embarqués dans le module par `include_str!`, et
-//! [`mycelium_colonie_choisir`] en désigne un par son numéro :
+//! Onze scènes sont des fichiers de `scenarios/`, embarqués dans le module par `include_str!` ;
+//! [`mycelium_colonie_choisir`] en désigne une par son numéro :
 //!
 //! | numéro | fichier                            | l'étape qui l'a apportée                          |
 //! |--------|------------------------------------|---------------------------------------------------|
@@ -37,15 +37,19 @@
 //! | 8      | `scenarios/colonie-labyrinthe.txt` | 27, les formes : un labyrinthe                    |
 //! | 9      | `scenarios/colonie-piece.txt`      | 30, la pièce écrasée                              |
 //! | 10     | `scenarios/colonie-piece-9850.txt` | 33 puis 36, la pièce choisie pour sa raideur      |
+//! | 11     | aucun : l'objet posé               | 38, l'objet déposé                                |
 //!
 //! La scène 10 est la variante 9850 d'une recherche de 24 000 pièces (`references/choix-piece.txt`), son texte tel que la
 //! recherche l'écrit ; la scène 9 en est la variante 0. De l'étape 33 à l'étape 35, la scène 10 était la variante 77.
+//!
+//! La scène 11 est la colonie qui pousse dans l'objet de [`crate::vitrine_objet3d`], un fichier STL découpé en cases. Elle
+//! n'existe que si un objet est posé : avant, [`mycelium_colonie_choisir`] la refuse comme un numéro inconnu.
 //!
 //! Ces numéros sont fixes : la page et les tests les emploient. Avant tout choix, la scène est la 0. Choisir n'agit
 //! pas sur la colonie en cours : le choix ne vaut que pour le **prochain** [`mycelium_colonie_demarrer`], et il tient
 //! pour tous les démarrages suivants jusqu'à un autre choix.
 //!
-//! Chaque scène est développée par [`developper_3d`] (sa ligne `moule`, s'il y en a une, devient des lignes
+//! Chaque scène de 0 à 10 est développée par [`developper_3d`] (sa ligne `moule`, s'il y en a une, devient des lignes
 //! `obstacle` ; un texte sans `moule` reste tel quel), lue par [`lire_scenario_colonie3d`] et construite par
 //! [`Colonie3d::nouvelle`] avec la graine donnée (en `u64`) : c'est la même colonie, octet pour octet, que celle des
 //! tests natifs de même scène et de même graine. La graine 1 est celle des empreintes de référence.
@@ -131,7 +135,7 @@
 //! [`mycelium_colonie_obstacle`] rend `NaN` pour un obstacle qui n'existe pas ou un `k > 5`,
 //! [`mycelium_colonie_soudure`] rend `NaN` pour une soudure qui n'existe pas ou un `k > 2`, et
 //! [`mycelium_colonie_empreinte_mot`] rend 0 pour un mot d'indice 8 ou plus. [`mycelium_colonie_choisir`] rend 0,
-//! sans rien changer, pour un numéro qui n'est pas de 0 à 10. Pour la pièce : [`mycelium_colonie_piece_noeud`] rend
+//! sans rien changer, pour un numéro qui n'est pas de 0 à 10, ni 11 avec un objet posé. Pour la pièce : [`mycelium_colonie_piece_noeud`] rend
 //! `NaN` pour un nœud qui n'existe pas ou un `k > 2`, [`mycelium_colonie_piece_deplacement`] pour un nœud qui
 //! n'existe pas, un `k > 5` ou un essai sans solution (issue 2), [`mycelium_colonie_piece_effort`] pour une poutre
 //! qui n'existe pas ou un essai sans solution ; [`mycelium_colonie_piece_plaque`] et [`mycelium_colonie_piece_bout`]
@@ -144,7 +148,7 @@
 //! fonction `mycelium_colonie_*` ne doit donc en provoquer : chaque coordonnée est contrôlée avant l'appel à
 //! [`Substrat3d::valeur`](crate::substrat3d::Substrat3d::valeur), qui panique hors du volume, chaque indice passe par
 //! `get`, et le développement et la lecture d'une scène embarquée ne rendent jamais d'erreur (ces textes sont fixes et
-//! valides). S'ils en rendaient une, [`mycelium_colonie_demarrer`] ne changerait rien. [`ecraser`] rend une erreur,
+//! valides), ni ceux de l'objet posé (sa boîte tient en 32 cases, sa spore est une de ses cases). S'ils en rendaient une, [`mycelium_colonie_demarrer`] ne changerait rien. [`ecraser`] rend une erreur,
 //! jamais une panique ; mais dans le module, une mémoire qui manque arrête le module entier (un piège WebAssembly, pas
 //! une erreur) : c'est pourquoi la page fait l'essai dans une autre instance du module, dans un fil à part (un Worker).
 
@@ -155,8 +159,9 @@ use crate::ecrasement::{Ecrasement, ErreurReseau3d, HYPHE, Plaque, Plaques, ecra
 use crate::moule3d::{developper_3d, part_remplie};
 use crate::nuage::{Droite, ajuster};
 use crate::nuage3d::Cavite3d;
+use crate::vitrine_objet3d::scenario_de_l_objet_pose;
 
-/// Les onze scènes de la page, dans l'ordre de leurs numéros (0 à 10), embarquées dans le module.
+/// Les onze scènes de la page qui ont un fichier, dans l'ordre de leurs numéros (0 à 10), embarquées dans le module.
 ///
 /// L'ordre est celui du tableau de la doc du module : le numéro `n` désigne `SCENARIOS[n]`.
 const SCENARIOS: [&str; 11] = [
@@ -178,6 +183,10 @@ const SCENARIOS: [&str; 11] = [
 pub fn texte_de_la_scene(numero: u32) -> Option<&'static str> {
     SCENARIOS.get(numero as usize).copied()
 }
+
+/// Le numéro de la scène de l'objet posé, qui n'a pas de fichier dans `scenarios/` : la colonie qui pousse dans l'objet de
+/// [`crate::vitrine_objet3d`].
+pub const SCENE_OBJET: u32 = 11;
 
 /// L'épaisseur de chaque plaque de l'essai, en couches de cases : la couche du plancher et celle du plafond (le choix
 /// de l'étape 30).
@@ -211,30 +220,35 @@ struct VitrineColonie3d {
     /// Le lieu `(x, y, z)` de chaque anastomose de la colonie en cours, dans l'ordre où elles sont arrivées (voir
     /// « Les soudures » dans la doc du module) ; vide au démarrage.
     soudures: Vec<(f64, f64, f64)>,
-    /// L'indice, dans [`SCENARIOS`], de la scène que construira le prochain [`mycelium_colonie_demarrer`] ; 0 au
-    /// départ.
+    /// Le numéro de la scène que construira le prochain [`mycelium_colonie_demarrer`], l'indice de [`SCENARIOS`] ou
+    /// [`SCENE_OBJET`] ; 0 au départ.
     choix: usize,
     /// Le résultat du dernier [`mycelium_colonie_ecraser`] sur la colonie en cours, telle qu'elle est encore ; `None`
     /// avant tout essai, et dès que la colonie change (un démarrage, un pas).
     piece: Option<Result<Ecrasement, ErreurReseau3d>>,
+    /// L'empreinte de la colonie en cours, telle qu'elle est encore ; `None` tant qu'elle n'est pas lue, et dès que la
+    /// colonie change.
+    empreinte: Option<String>,
 }
 
 /// L'état global de la vitrine de la colonie en volume.
 static VITRINE_COLONIE3D: Mutex<VitrineColonie3d> =
-    Mutex::new(VitrineColonie3d { colonie: None, soudures: Vec::new(), choix: 0, piece: None });
+    Mutex::new(VitrineColonie3d { colonie: None, soudures: Vec::new(), choix: 0, piece: None, empreinte: None });
 
 /// Prend le verrou de l'état global ; un appel qui a paniqué en le tenant ne bloque pas les suivants.
 fn verrou() -> MutexGuard<'static, VitrineColonie3d> {
     VITRINE_COLONIE3D.lock().unwrap_or_else(|empoisonne| empoisonne.into_inner())
 }
 
-/// Fixe la scène que construira le **prochain** [`mycelium_colonie_demarrer`] : de 0 à 10, voir la doc du module.
+/// Fixe la scène que construira le **prochain** [`mycelium_colonie_demarrer`] : de 0 à 10, ou 11 si un objet est
+/// posé ; voir la doc du module.
 ///
-/// Rend 1 si `numero` vaut de 0 à 10. Sinon rend 0 et ne change rien : le choix d'avant reste. N'agit pas sur la
+/// Rend 1 si ce numéro existe. Sinon rend 0 et ne change rien : le choix d'avant reste. N'agit pas sur la
 /// colonie en cours, qui n'est pas redémarrée ni ne change de scène, ni sur l'essai gardé.
 #[unsafe(no_mangle)]
 pub extern "C" fn mycelium_colonie_choisir(numero: u32) -> u32 {
-    if (numero as usize) < SCENARIOS.len() {
+    let existe = (numero as usize) < SCENARIOS.len() || (numero == SCENE_OBJET && scenario_de_l_objet_pose().is_some());
+    if existe {
         verrou().choix = numero as usize;
         1
     } else {
@@ -246,12 +260,16 @@ pub extern "C" fn mycelium_colonie_choisir(numero: u32) -> u32 {
 ///
 /// Remplace entièrement l'état précédent, soudures et essai gardé compris : rappelée après des pas, elle repart de
 /// zéro. La scène est celle que [`mycelium_colonie_choisir`] a fixée en dernier (la 0 si rien n'a été choisi) ; elle
-/// reste choisie pour les démarrages suivants. Son texte est développé par [`developper_3d`], puis lu. Une scène
-/// embarquée invalide ne peut pas arriver : si elle arrivait, rien ne changerait.
+/// reste choisie pour les démarrages suivants. Son texte est développé par [`developper_3d`], puis lu ; celui de la scène
+/// 11 est écrit depuis l'objet posé à cet instant. Si le texte ne se lit pas, ou si l'objet n'est plus là, rien ne change.
 #[unsafe(no_mangle)]
 pub extern "C" fn mycelium_colonie_demarrer(graine: u32) {
     let mut vitrine = verrou();
-    let Ok(texte) = developper_3d(SCENARIOS[vitrine.choix]) else {
+    let texte = match SCENARIOS.get(vitrine.choix) {
+        Some(embarque) => developper_3d(embarque).ok(),
+        None => scenario_de_l_objet_pose(),
+    };
+    let Some(texte) = texte else {
         return;
     };
     let Ok(scenario) = lire_scenario_colonie3d(&texte) else {
@@ -263,6 +281,7 @@ pub extern "C" fn mycelium_colonie_demarrer(graine: u32) {
     vitrine.colonie = Some(colonie);
     vitrine.soudures.clear();
     vitrine.piece = None;
+    vitrine.empreinte = None;
 }
 
 /// Avance la colonie de `n` pas de temps, un pas à la fois, en relevant les soudures de chaque pas ; sans effet si
@@ -272,12 +291,13 @@ pub extern "C" fn mycelium_colonie_demarrer(graine: u32) {
 #[unsafe(no_mangle)]
 pub extern "C" fn mycelium_colonie_avancer(n: u32) {
     let mut vitrine = verrou();
-    let VitrineColonie3d { colonie, soudures, piece, .. } = &mut *vitrine;
+    let VitrineColonie3d { colonie, soudures, piece, empreinte, .. } = &mut *vitrine;
     let Some(colonie) = colonie.as_mut() else {
         return;
     };
     if n > 0 {
         *piece = None;
+        *empreinte = None;
     }
     for _ in 0..n {
         let avant = colonie.segments().len();
@@ -569,17 +589,18 @@ pub extern "C" fn mycelium_colonie_plaques_touchees() -> u32 {
 /// Les huit mots, chacun écrit sur 8 chiffres hexadécimaux minuscules et mis bout à bout dans l'ordre de 0 à 7,
 /// redonnent [`Colonie3d::empreinte`] (64 caractères). Rend 0 si `i >= 8` et avant tout démarrage.
 ///
-/// Chaque appel recalcule l'empreinte de l'état : la page ne la lit qu'à la fin de la scène.
+/// L'empreinte de l'état est calculée au premier mot lu, puis gardée jusqu'à ce que la colonie change.
 #[unsafe(no_mangle)]
 pub extern "C" fn mycelium_colonie_empreinte_mot(i: u32) -> u32 {
     if i >= 8 {
         return 0;
     }
-    let verrou = verrou();
-    let Some(colonie) = verrou.colonie.as_ref() else {
+    let mut vitrine = verrou();
+    let VitrineColonie3d { colonie, empreinte, .. } = &mut *vitrine;
+    let Some(colonie) = colonie.as_ref() else {
         return 0;
     };
-    let empreinte = colonie.empreinte();
+    let empreinte = empreinte.get_or_insert_with(|| colonie.empreinte());
     let debut = i as usize * 8;
     empreinte.get(debut..debut + 8).and_then(|mot| u32::from_str_radix(mot, 16).ok()).unwrap_or(0)
 }

@@ -32,12 +32,17 @@
 // cette pièce, et combien de fois elle échoue : le bloc `bloc-choix` de colonie.html le dit, et les tests refont chacun
 // de ses nombres depuis `references/choix-piece.txt`.
 //
+// L'objet déposé (étape 38, la sixième marche) : la scène 11 est la colonie qui pousse dans un objet lu dans un fichier STL.
+// Le fichier d'un visiteur est lu dans le navigateur, par un fil à part (`decoupe.js`) : il n'est envoyé nulle part, et un
+// fichier trop lourd n'arrête que ce fil. Le fil renvoie les cases de l'objet, que la page pose dans son instance du module
+// (`mycelium_objet_poser_rangee`). Avant tout dépôt, l'objet est un champignon, embarqué dans le module.
+//
 // Le bord du cube est un mur (étape 36) : dans les scènes qui ont un thigmotropisme, une pointe qui le touche le longe,
 // ou s'y arrête et se partage.
 
 import * as THREE from "./bibliotheques/three/three.module.min.js";
 
-// Une description par scène, dans l'ordre des numéros du module (0 à 10).
+// Une description par scène, dans l'ordre des numéros du module (0 à 11).
 const DESCRIPTIONS = [
   "La spore au centre d'un cube où la nourriture est partout la même. Rien n'oriente les filaments : ils marchent " +
     "au hasard et se ramifient. Partie d'une seule pointe, la colonie s'ouvre en éventail du côté où celle-ci est " +
@@ -75,16 +80,23 @@ const DESCRIPTIONS = [
     "gouttes s'y ajoutent ; avec la graine 1, elle touche ses deux plaques au pas 59. À droite, la pièce ordinaire, " +
     "celle de la scène précédente. Écrasez-les : le bloc « La pièce choisie » compare leurs raideurs. Plus bas, la " +
     "page dit pourquoi cette pièce, et combien de fois elle échoue.",
+  "Un objet lu dans un fichier STL et changé en cases : la colonie part de son cœur et pousse dedans, sans en sortir. " +
+    "La nourriture y est partout la même. Déposez votre fichier dans le bloc « Votre objet », ou n'importe où sur la " +
+    "page ; avant cela, l'objet est un champignon.",
 ];
 
 // Les scènes dont les obstacles viennent d'un moule (une ligne `moule` du scénario) : leur moule se dessine par sa
 // surface, d'un seul tenant, au lieu d'un pavé par obstacle.
-const MOULES = [false, false, false, false, false, true, true, true, true, false, true];
+const MOULES = [false, false, false, false, false, true, true, true, true, false, true, true];
 
 // La scène de la pièce écrasée : la première qui a des plaques et le bouton « Écraser ».
 const SCENE_PIECE = 9;
 // La scène de la pièce choisie : elle a ses plaques, et la pièce ordinaire (la scène 9) à côté d'elle.
 const SCENE_CHOISIE = 10;
+// La scène de l'objet déposé : elle n'existe qu'une fois un objet posé dans le module.
+const SCENE_OBJET = 11;
+// Le délai de garde de la découpe, en secondes.
+const GARDE_DECOUPE = 20;
 // L'écart entre les deux cubes de la scène 10, en cases.
 const ECART = 8;
 // Le temps que met la plaque du haut à descendre, à l'écran, en secondes.
@@ -106,6 +118,7 @@ const REFERENCES = [
   "38a3112219c69761060f93f0de2c721efcbf472f36dc671040b16c094cb06883",
   "14cb5005ff5867fb33aa3cf6e759b52f04f6e056b50df688b6f47f536d05de64",
   "e0188507d135bd37146f8a2e2921b828f3d42befeea24855d06bb24d8b0e2d8e",
+  "847fbd75ab074174df82007f8a1b43f92221b8fdcb504a38b9613222257ed5cd",
 ];
 const GRAINE_DE_REFERENCE = 1;
 const GRAINE_MAX = 4294967295;
@@ -208,6 +221,18 @@ const boutonEcraserDeux = document.getElementById("ecraser-deux");
 const etatChoisie = document.getElementById("etat-choisie");
 const verdictOrdinaire = document.getElementById("verdict-ordinaire");
 const blocChoix = document.getElementById("bloc-choix");
+const blocObjet = document.getElementById("bloc-objet");
+const zoneDepot = document.getElementById("depot");
+const champFichier = document.getElementById("fichier");
+const boutonExemple = document.getElementById("exemple");
+const etatObjet = document.getElementById("etat-objet");
+const sortieNomObjet = document.getElementById("nom-objet");
+const sortieBoiteObjet = document.getElementById("boite-objet");
+const sortieCasesObjet = document.getElementById("cases-objet");
+const sortieCoteObjet = document.getElementById("cote-objet");
+const sortieTrianglesObjet = document.getElementById("triangles-objet");
+const sortieSurfaceObjet = document.getElementById("surface-objet");
+const sortieMorceauxObjet = document.getElementById("morceaux-objet");
 // Les sorties de la comparaison : pour chaque mesure, celle de la pièce choisie puis celle de l'ordinaire.
 const COMPARAISON = {
   raideur: [document.getElementById("raideur-choisie"), document.getElementById("raideur-ordinaire")],
@@ -242,6 +267,11 @@ const vue = {
   pointeurs: new Map(),
   ecart: 0,
   empreinteLue: false,
+  // Vrai tant que l'objet posé est le champignon de l'exemple ; faux avant de le poser, et pour un objet déposé.
+  exemple: false,
+  // Le fil de la découpe en cours (un Worker), ou null, et son délai de garde.
+  decoupe: null,
+  garde: 0,
   // La taille du dessin en pixels CSS et le rapport de pixels, pour ne redimensionner qu'au besoin.
   taille: 0,
   ratio: 0,
@@ -472,8 +502,10 @@ function poserMoule(e) {
       }
     }
   }
+  // Un objet touche les bords de sa boîte : ses faces s'y dessinent aussi.
+  const dehors = e.scene === SCENE_OBJET;
   const estBloquee = (x, y, z) =>
-    x >= 0 && y >= 0 && z >= 0 && x < l && y < h && z < p && bloquee[(z * h + y) * l + x] === 1;
+    x >= 0 && y >= 0 && z >= 0 && x < l && y < h && z < p ? bloquee[(z * h + y) * l + x] === 1 : dehors;
   // Les six faces d'une case : la direction de la voisine, les quatre coins de la face commune (en cases) et la teinte.
   const faces = [
     [1, 0, 0, [[1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]], 0.95],
@@ -918,6 +950,130 @@ function mettreAJourPiece() {
     (ordinaireTouche ? "" : " L'ordinaire ne les touche pas à ce pas : sa raideur sera nulle.");
 }
 
+// Pose le champignon de l'exemple, que le module porte déjà découpé.
+function poserExemple() {
+  const m = vue.module;
+  m.mycelium_objet_exemple();
+  vue.exemple = true;
+  decrireObjet("un champignon, l'exemple de la page", {
+    dimensions: [0, 1, 2].map((k) => m.mycelium_objet_dimension(k)),
+    cases: m.mycelium_objet_cases(),
+    triangles: m.mycelium_objet_triangles(),
+    coteDeCase: m.mycelium_objet_cote_de_case(),
+    aretesOuvertes: m.mycelium_objet_aretes_ouvertes(),
+    morceaux: m.mycelium_objet_morceaux(),
+  });
+}
+
+// Écrit dans le bloc « Votre objet » ce que la découpe a vu : `d` a les nombres du moteur. Le nom d'un fichier est un texte
+// venu d'un inconnu : il ne s'écrit que par `textContent`.
+function decrireObjet(nom, d) {
+  sortieNomObjet.textContent = nom;
+  sortieBoiteObjet.textContent = d.dimensions.join(" × ");
+  sortieCasesObjet.textContent = entier(d.cases);
+  sortieCoteObjet.textContent = `${enFrancais(d.coteDeCase, 4)} unité${d.coteDeCase >= 2 ? "s" : ""} du fichier`;
+  sortieTrianglesObjet.textContent = entier(d.triangles);
+  sortieSurfaceObjet.textContent =
+    d.aretesOuvertes === 0
+      ? "fermée"
+      : `mal fermée (${entier(d.aretesOuvertes)} arête${d.aretesOuvertes > 1 ? "s" : ""} en défaut) : le dedans est ` +
+        "deviné, à la majorité de trois directions";
+  sortieMorceauxObjet.textContent =
+    d.morceaux === 1
+      ? "oui"
+      : `non : ${entier(d.morceaux)} morceaux une fois découpé ; seul le plus grand est gardé`;
+}
+
+// Ce que dit un refus de la découpe, selon le code du moteur (`src/vitrine_objet3d.rs`).
+function raisonDuRefusDeLObjet(code, detail) {
+  const raisons = {
+    0: "il est vide",
+    2: "il est trop gros : 32 Mo au plus",
+    3: "il ne se lit pas comme un STL : il est coupé, abîmé ou d'un autre format",
+    4: `il commence comme un STL en texte, et ne se lit plus à la ligne ${entier(detail)}`,
+    5: `son triangle ${entier(detail)} a un sommet qui n'est pas un nombre`,
+    6: "il ne contient aucun triangle",
+    7: "l'objet est trop mince : découpé en 32 cases, il n'en reste rien",
+    8: "sa surface a trop de trous, ou de triangles à l'envers, pour dire où est le dedans ; réparez-le dans le logiciel qui l'a fait",
+  };
+  return raisons[code] ?? "le moteur ne l'a pas lu";
+}
+
+// Arrête la découpe en cours, s'il y en a une : la mémoire du fil est rendue, et son délai de garde ne court plus.
+function arreterDecoupe() {
+  clearTimeout(vue.garde);
+  if (vue.decoupe) vue.decoupe.terminate();
+  vue.decoupe = null;
+}
+
+// Lit un fichier donné par le visiteur et, s'il est bon, le montre dans la scène 11. Un fichier refusé laisse l'objet
+// d'avant, et le bloc dit pourquoi.
+function deposer(fichier) {
+  const m = vue.module;
+  if (!m || !vue.compile || !fichier) return;
+  arreterDecoupe();
+  if (vue.numero !== SCENE_OBJET) {
+    choixScene.value = String(SCENE_OBJET);
+    demarrer();
+  }
+  const refuser = (raison) => {
+    etatObjet.className = "etat refus";
+    etatObjet.textContent = `« ${fichier.name} » est refusé : ${raison}. L'objet d'avant reste montré.`;
+  };
+  // La taille se vérifie avant de lire un seul octet.
+  if (fichier.size > m.mycelium_objet_octets_max()) {
+    refuser(raisonDuRefusDeLObjet(2, 0));
+    return;
+  }
+  etatObjet.className = "etat calcul";
+  etatObjet.textContent = `Lecture de « ${fichier.name} »…`;
+  const fil = new Worker("decoupe.js");
+  vue.decoupe = fil;
+  fil.onmessage = (evenement) => {
+    // Un fil qu'un autre dépôt a remplacé ne dit plus rien.
+    if (vue.decoupe !== fil) return;
+    arreterDecoupe();
+    const d = evenement.data;
+    if (d.erreur) refuser(`le navigateur n'a pas pu le lire (${d.erreur})`);
+    else if (d.code !== 1) refuser(raisonDuRefusDeLObjet(d.code, d.detail));
+    else {
+      const [largeur, hauteur, profondeur] = d.dimensions;
+      m.mycelium_objet_poser(largeur, hauteur, profondeur);
+      d.rangees.forEach((mot, i) => m.mycelium_objet_poser_rangee(i % hauteur, Math.floor(i / hauteur), mot));
+      vue.exemple = false;
+      decrireObjet(fichier.name, d);
+      choixScene.value = String(SCENE_OBJET);
+      demarrer();
+    }
+  };
+  fil.onerror = (evenement) => {
+    evenement.preventDefault();
+    if (vue.decoupe !== fil) return;
+    arreterDecoupe();
+    refuser("sa lecture s'est arrêtée ; la mémoire a peut-être manqué");
+  };
+  vue.garde = setTimeout(() => {
+    arreterDecoupe();
+    refuser(`sa lecture n'a pas abouti en ${GARDE_DECOUPE} secondes`);
+  }, GARDE_DECOUPE * 1000);
+  fil.postMessage({ module: vue.compile, fichier });
+}
+
+// Le bloc « Votre objet » : visible dans sa scène seulement ; à la fin, il dit si la colonie est morte près de sa spore.
+function mettreAJourObjet() {
+  blocObjet.hidden = vue.numero !== SCENE_OBJET;
+  if (blocObjet.hidden || vue.decoupe || etatObjet.className === "etat refus") return;
+  const m = vue.module;
+  const fini = m.mycelium_colonie_temps() >= m.mycelium_colonie_duree();
+  const morte = fini && m.mycelium_colonie_pointes() === 0 && m.mycelium_colonie_part_remplie() < 0.1;
+  etatObjet.className = "etat";
+  etatObjet.textContent = morte
+    ? `Avec la graine ${vue.graine}, la colonie s'est arrêtée près de sa spore, contre une paroi : essayez une autre graine.`
+    : fini
+      ? `À la fin, la colonie atteint ${(100 * m.mycelium_colonie_part_remplie()).toFixed(0)} % des cases de l'objet.`
+      : "La colonie part du cœur de l'objet.";
+}
+
 // Le nuage, lu une fois dans le module : ses points, ses colonies écartées, sa droite et le facteur des ponts.
 function lireNuage() {
   const m = vue.module;
@@ -1208,6 +1364,9 @@ function demarrer(pasDeDepart = 0) {
   const m = vue.module;
   const numero = Number(choixScene.value);
   vue.numero = numero;
+  // La scène 11 a toujours un objet : le champignon, tant que rien n'est déposé.
+  if (numero === SCENE_OBJET && m.mycelium_objet_cases() === 0) poserExemple();
+  if (etatObjet.className === "etat refus") etatObjet.className = "etat";
   oublierPiece();
   principal.m = m;
   principal.scene = numero;
@@ -1271,7 +1430,10 @@ function mettreAJourMesures() {
     vue.empreinteLue = true;
     const e = empreinte();
     sortieEmpreinte.textContent = e;
-    if (vue.graine !== GRAINE_DE_REFERENCE) {
+    if (vue.numero === SCENE_OBJET && !vue.exemple) {
+      verdict.textContent = "Pas de référence pour un objet déposé.";
+      verdict.className = "";
+    } else if (vue.graine !== GRAINE_DE_REFERENCE) {
       verdict.textContent = "Pas de référence pour cette graine : celle des tests est la graine 1.";
       verdict.className = "";
     } else if (e === REFERENCES[Number(choixScene.value)]) {
@@ -1307,6 +1469,7 @@ function mettreAJourMesures() {
   }
   boutonLecture.textContent = vue.enLecture ? "Pause" : "Lecture";
   mettreAJourPiece();
+  mettreAJourObjet();
 }
 
 // Une image : jouer les pas dus à la cadence (pour chaque étage montré, pas pour pas), allonger le dernier, tourner,
@@ -1436,6 +1599,26 @@ boutonLecture.addEventListener("click", () => {
 boutonRecommencer.addEventListener("click", () => vue.module && demarrer());
 boutonEcraser.addEventListener("click", ecraser);
 boutonEcraserDeux.addEventListener("click", ecraserLesDeux);
+champFichier.addEventListener("change", () => {
+  deposer(champFichier.files[0]);
+  // Le même fichier, corrigé, peut se choisir de nouveau.
+  champFichier.value = "";
+});
+boutonExemple.addEventListener("click", () => {
+  if (!vue.module) return;
+  arreterDecoupe();
+  poserExemple();
+  demarrer();
+});
+// Un fichier lâché n'importe où sur la page est déposé ; sans cela, le navigateur quitterait la page pour l'ouvrir.
+for (const type of ["dragenter", "dragover", "dragleave", "drop"]) {
+  window.addEventListener(type, (evenement) => {
+    if (!evenement.dataTransfer || !Array.from(evenement.dataTransfer.types).includes("Files")) return;
+    evenement.preventDefault();
+    zoneDepot.classList[type === "dragenter" || type === "dragover" ? "add" : "remove"]("survole");
+    if (type === "drop") deposer(evenement.dataTransfer.files[0]);
+  });
+}
 window.addEventListener("resize", () => dessinerNuage(vue.pointVif));
 choixScene.addEventListener("change", () => vue.module && demarrer());
 curseurVitesse.addEventListener("input", () => {
@@ -1457,7 +1640,7 @@ champGraine.addEventListener("change", () => {
   demarrer();
 });
 
-// L'adresse peut choisir la scène (de 0 à 10), le pas de départ et la graine : `colonie.html?scene=3&pas=100&graine=1`
+// L'adresse peut choisir la scène (de 0 à 11), le pas de départ et la graine : `colonie.html?scene=3&pas=100&graine=1`
 // ouvre la fin de la scène du mur, `colonie.html?scene=9&pas=100` celle de la pièce, prête à écraser, et
 // `colonie.html?scene=10&pas=100&graine=244` les deux pièces de la scène 10 avec une graine où la 9850 tient de justesse.
 const adresse = new URLSearchParams(window.location.search);

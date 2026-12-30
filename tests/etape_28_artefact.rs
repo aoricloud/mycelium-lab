@@ -117,7 +117,8 @@ const SCENES: [Scene; 4] = [
 /// La graine des empreintes de référence.
 const GRAINE: u32 = 1;
 
-/// Les deux numéros que `mycelium_colonie_choisir` doit refuser maintenant que les scènes vont de 0 à 10.
+/// Les deux numéros que `mycelium_colonie_choisir` doit refuser : les scènes vont de 0 à 10, et la
+/// 11 n'existe qu'avec un objet posé.
 const NUMEROS_REFUSES: [u32; 2] = [11, u32::MAX];
 
 /// Les cinq scènes d'avant (0 à 4), dans l'ordre de leurs numéros ; leurs fichiers sous `scenarios/`.
