@@ -37,6 +37,10 @@
 // fichier trop lourd n'arrête que ce fil. Le fil renvoie les cases de l'objet, que la page pose dans son instance du module
 // (`mycelium_objet_poser_rangee`). Avant tout dépôt, l'objet est un champignon, embarqué dans le module.
 //
+// L'objet écrasé (étape 39) : deux colonies peuvent pousser dans l'objet, celle qui le remplit et celle qu'on écrase, qui se
+// soude (`mycelium_objet_a_ecraser`). « Écraser » fait pousser la seconde ; à la fin de sa croissance, elle part dans le fil de
+// l'essai (`ecrasement.js`), avec les cases de l'objet.
+//
 // Le bord du cube est un mur (étape 36) : dans les scènes qui ont un thigmotropisme, une pointe qui le touche le longe,
 // ou s'y arrête et se partage.
 
@@ -97,6 +101,8 @@ const SCENE_CHOISIE = 10;
 const SCENE_OBJET = 11;
 // Le délai de garde de la découpe, en secondes.
 const GARDE_DECOUPE = 20;
+// La longueur d'une case dans le modèle, en micromètres (celle du moteur) : la page s'en sert pour dire la hauteur.
+const CASE_EN_MICROMETRES = 7;
 // L'écart entre les deux cubes de la scène 10, en cases.
 const ECART = 8;
 // Le temps que met la plaque du haut à descendre, à l'écran, en secondes.
@@ -168,6 +174,13 @@ function couleurEffort(n, plusGrand) {
   return [teinte.r, teinte.g, teinte.b];
 }
 
+// Dans un objet, les poutres sont trop nombreuses pour se voir toutes : ce qui porte peu s'efface. La part montrée d'une poutre,
+// de 0,03 à 1, selon son effort `n` rapporté à `fort`, l'effort que seule une poutre sur cent dépasse.
+function opaciteEffort(n, fort) {
+  const part = fort > 0 ? Math.min(1, Math.abs(n) / fort) : 1;
+  return Math.max(0.03, part);
+}
+
 // Un nombre en français, avec `chiffres` chiffres significatifs (l'affichage seulement : le nombre vient du moteur).
 function enFrancais(valeur, chiffres = 3) {
   return valeur.toLocaleString("fr-FR", { maximumSignificantDigits: chiffres });
@@ -218,6 +231,17 @@ const verdictNuage = document.getElementById("verdict-nuage");
 const sortieFacteur = document.getElementById("facteur-ponts");
 const blocChoisie = document.getElementById("bloc-choisie");
 const boutonEcraserDeux = document.getElementById("ecraser-deux");
+const blocObjetEcrase = document.getElementById("bloc-objet-ecrase");
+const boutonEcraserObjet = document.getElementById("ecraser-objet");
+const boutonRemplirObjet = document.getElementById("remplir-objet");
+const etatObjetEcrase = document.getElementById("etat-objet-ecrase");
+const sortieRaideurObjet = document.getElementById("raideur-objet");
+const sortieRaideurSiObjet = document.getElementById("raideur-si-objet");
+const sortieHauteurObjet = document.getElementById("hauteur-objet");
+const sortieAppuisObjet = document.getElementById("appuis-objet");
+const sortiePoutresObjet = document.getElementById("poutres-objet");
+const sortiePontsObjet = document.getElementById("ponts-objet");
+const sortieEffortObjet = document.getElementById("effort-objet");
 const etatChoisie = document.getElementById("etat-choisie");
 const verdictOrdinaire = document.getElementById("verdict-ordinaire");
 const blocChoix = document.getElementById("bloc-choix");
@@ -245,6 +269,8 @@ const COMPARAISON = {
 
 const vue = {
   module: null,
+  // Vrai si la colonie de l'objet (la scène 11) est celle qu'on écrase.
+  aEcraser: false,
   // Le module compilé, que le fil de l'essai et la seconde instance instancient à leur tour.
   compile: null,
   // Le nuage lu dans le module, une fois, et le point de la colonie écrasée ici (ou null).
@@ -300,11 +326,14 @@ const matiereMur = new THREE.MeshBasicMaterial({
   side: THREE.DoubleSide,
 });
 const matiereAretesMur = new THREE.LineBasicMaterial({ color: 0xa9bfcc, transparent: true, opacity: 0.6 });
+// L'opacité du moule, et celle du moule de l'objet une fois écrasé : on y cherche ce qui porte.
+const OPACITE_MOULE = 0.16;
+const OPACITE_MOULE_ECRASE = 0.05;
 // Le moule : chaque face a une teinte selon son orientation (sans lumière, c'est ce qui donne le relief).
 const matiereMoule = new THREE.MeshBasicMaterial({
   vertexColors: true,
   transparent: true,
-  opacity: 0.16,
+  opacity: OPACITE_MOULE,
   depthWrite: false,
   side: THREE.DoubleSide,
 });
@@ -560,8 +589,8 @@ function poserMur(e) {
   }
 }
 
-// Les deux plaques des scènes de la pièce (9 et 10) : celle du bas couvre les couches de 0 à l'épaisseur de l'essai,
-// celle du haut les dernières, sur toute la largeur et la hauteur du cube. Les autres scènes n'en ont pas.
+// Les deux plaques des scènes de la pièce (9 et 10), et de l'objet qu'on écrase : celle du bas couvre les couches de 0 à l'épaisseur de l'essai,
+// celle du haut les dernières, sur toute la largeur et la hauteur de la boîte. Les autres scènes n'en ont pas.
 function poserPlaques(e) {
   const m = e.m;
   for (const groupe of [e.plaqueDuBas, e.plaqueDuHaut]) {
@@ -569,7 +598,7 @@ function poserPlaques(e) {
     groupe.clear();
     groupe.position.set(0, 0, 0);
   }
-  e.plaques.visible = e.scene === SCENE_PIECE || e.scene === SCENE_CHOISIE;
+  e.plaques.visible = e.scene === SCENE_PIECE || e.scene === SCENE_CHOISIE || (e.scene === SCENE_OBJET && vue.aEcraser);
   if (!e.plaques.visible) return;
   const [l, h, p] = e.dimensions;
   const epaisseur = m.mycelium_colonie_piece_epaisseur();
@@ -615,6 +644,7 @@ function poserLegendes() {
   legendeEfforts.hidden = !piece;
   legendeTemps.hidden = montres.every((e) => e.piece.visible);
   legendeCote.hidden = vue.numero !== SCENE_CHOISIE;
+  matiereMoule.opacity = vue.numero === SCENE_OBJET && principal.piece.visible ? OPACITE_MOULE_ECRASE : OPACITE_MOULE;
 }
 
 // Oublie la pièce de l'étage `e` (et arrête son essai en cours) : sa colonie se montre de nouveau, sa plaque remonte.
@@ -640,6 +670,12 @@ function oublierPiece() {
     sortie.removeAttribute("title");
   }
   sortieRaideurSi.textContent = "";
+  for (const sortie of [sortieRaideurObjet, sortieAppuisObjet, sortiePoutresObjet, sortiePontsObjet, sortieEffortObjet]) {
+    sortie.textContent = "—";
+    sortie.removeAttribute("title");
+  }
+  sortieRaideurSiObjet.textContent = "";
+  etatObjetEcrase.className = "etat";
   for (const sorties of Object.values(COMPARAISON)) {
     for (const sortie of sorties) {
       sortie.textContent = "—";
@@ -691,6 +727,8 @@ function lancerFil(e, temps, rendre, echouer) {
     e.calcul = null;
     echouer(`Le calcul n'a pas répondu en ${GARDE} secondes : il est arrêté. La page reste utilisable.`);
   }, GARDE * 1000);
+  // L'objet part devant : sans lui, le fil n'a pas de scène 11.
+  if (e.scene === SCENE_OBJET) fil.postMessage({ objet: casesDeLObjet(e.m) });
   fil.postMessage({ module: vue.compile, scene: e.scene, graine: vue.graine, pas: temps, empreinte: empreinte(e.m) });
 }
 
@@ -863,6 +901,122 @@ function conclureComparaison(faits, temps) {
       : "");
 }
 
+// Les cases de l'objet posé dans l'instance `m`, telles que le fil de l'essai les repose : une rangée par nombre, `y` rapide.
+function casesDeLObjet(m) {
+  const dimensions = [0, 1, 2].map((k) => m.mycelium_objet_dimension(k));
+  const [, hauteur, profondeur] = dimensions;
+  const rangees = new Uint32Array(hauteur * profondeur);
+  for (let i = 0; i < rangees.length; i++) rangees[i] = m.mycelium_objet_rangee(i % hauteur, Math.floor(i / hauteur));
+  return { dimensions, rangees };
+}
+
+// Choisit la colonie qui pousse dans l'objet, celle qu'on écrase (`oui`) ou celle qui le remplit, au prochain démarrage. Rend
+// faux si l'objet est trop plat pour être écrasé.
+function choisirColonieDeLObjet(oui) {
+  if (vue.module.mycelium_objet_a_ecraser(oui ? 1 : 0) !== 1) return false;
+  vue.aEcraser = oui;
+  return true;
+}
+
+// Le bouton « Écraser » de la scène 11. D'abord, la colonie qu'on écrase pousse à la place de celle qui remplit l'objet ; elle
+// sera écrasée à la fin. Pendant qu'elle pousse, le bouton l'écrase tout de suite, dès qu'elle touche les deux plaques.
+function ecraserObjet() {
+  if (!vue.module || !vue.compile || vue.numero !== SCENE_OBJET || vue.decoupe || enCalcul()) return;
+  if (vue.aEcraser) {
+    calculerObjet();
+  } else if (choisirColonieDeLObjet(true)) {
+    demarrer();
+    // Sur un écran étroit, le bouton est loin sous le dessin : la page y remonte, si le dessin n'est pas déjà tout à l'écran.
+    toile.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  } else {
+    etatObjetEcrase.className = "etat refus";
+    etatObjetEcrase.textContent =
+      "Cet objet est trop plat pour être écrasé : il lui faut trois couches de cases en hauteur, une pour chaque plaque et " +
+      "une entre les deux.";
+  }
+}
+
+// Écrase la colonie montrée dans l'objet : la croissance s'arrête, et le fil de l'essai calcule. Sans effet si elle ne touche
+// pas les deux plaques.
+function calculerObjet() {
+  const m = vue.module;
+  if (enCalcul() || m.mycelium_colonie_plaques_touchees() !== 3) return;
+  vue.enLecture = false;
+  vue.avance = 0;
+  const temps = m.mycelium_colonie_temps();
+  etatObjetEcrase.className = "etat calcul";
+  etatObjetEcrase.textContent = `Calcul en cours : la colonie du pas ${temps} est écrasée dans un fil à part.`;
+  lancerFil(
+    principal,
+    temps,
+    (d) => {
+      afficherObjetEcrase(d, temps);
+      mettreAJourMesures();
+    },
+    (phrase) => {
+      etatObjetEcrase.className = "etat refus";
+      etatObjetEcrase.textContent = phrase;
+      mettreAJourMesures();
+    },
+  );
+  mettreAJourMesures();
+}
+
+// Montre ce que le fil a renvoyé pour l'objet : les nombres du moteur, et le réseau qui porte, teinté selon ses efforts.
+function afficherObjetEcrase(d, temps) {
+  etatObjetEcrase.className = "etat refus";
+  if (d.erreur) {
+    etatObjetEcrase.textContent = `Le calcul n'a pas abouti : ${d.erreur}.`;
+    return;
+  }
+  if (d.issue !== 1 && d.issue !== 2) {
+    etatObjetEcrase.textContent = `Au pas ${temps}, ${raisonDuRefus(d).replace("cette pièce", "cette colonie")}.`;
+    return;
+  }
+  sortieAppuisObjet.textContent = `${entier(d.tenus)} / ${entier(d.pousses)}`;
+  sortiePoutresObjet.textContent = `${entier(d.bouts.length / 2)} (${entier(d.noeuds.length / 3)} nœuds)`;
+  sortiePontsObjet.textContent = entier(d.ponts);
+  if (d.issue === 2) {
+    sortieRaideurObjet.textContent = "0";
+    etatObjetEcrase.textContent = `Au pas ${temps}, la colonie ne relie pas les deux plaques : sa raideur est nulle.`;
+    return;
+  }
+  construirePiece(principal, d);
+  sortieRaideurObjet.textContent = `${enFrancais(d.raideur)} µN par case`;
+  sortieRaideurObjet.title = `${d.raideur} µN par case : le nombre exact du moteur, sans arrondi`;
+  sortieRaideurSiObjet.textContent = ` soit ${enFrancais(d.newtons)} N/m`;
+  sortieEffortObjet.textContent = `${enFrancais(d.effortMax)} µN`;
+  etatObjetEcrase.className = "etat";
+  etatObjetEcrase.textContent =
+    `Écrasée au pas ${temps}, avec la graine ${vue.graine} : la plaque du haut descend d'une case. Calcul fait en ` +
+    `${enFrancais(d.duree, 2)} s dans un fil à part, ${Math.round(d.memoire)} Mo de mémoire (mesurés par la page).`;
+}
+
+// Le bloc « Écraser la colonie » : visible dans la scène de l'objet seulement. Il dit où en est la colonie qu'on écrase.
+function mettreAJourObjetEcrase() {
+  blocObjetEcrase.hidden = vue.numero !== SCENE_OBJET;
+  if (blocObjetEcrase.hidden) return;
+  const m = vue.module;
+  const temps = m.mycelium_colonie_temps();
+  const fini = temps >= m.mycelium_colonie_duree();
+  const touche = m.mycelium_colonie_plaques_touchees() === 3;
+  boutonRemplirObjet.hidden = !vue.aEcraser;
+  boutonEcraserObjet.disabled = vue.decoupe !== null || enCalcul() || (vue.aEcraser && !touche);
+  const couches = m.mycelium_objet_dimension(2);
+  sortieHauteurObjet.textContent =
+    `${couches} case${couches > 1 ? "s" : ""}, soit ${enFrancais((couches * CASE_EN_MICROMETRES) / 1000)} mm`;
+  if (enCalcul() || principal.donnees || etatObjetEcrase.className === "etat refus") return;
+  etatObjetEcrase.textContent = !vue.aEcraser
+    ? "« Écraser » fait pousser une autre colonie dans l'objet, puis l'écrase à la fin."
+    : touche
+      ? `Au pas ${temps}, la colonie touche les deux plaques` +
+        (fini ? " : vous pouvez l'écraser." : " : elle sera écrasée à la fin, ou dès que vous appuyez.")
+      : fini
+        ? `Avec la graine ${vue.graine}, la colonie ne va pas d'une plaque à l'autre à la fin : sa raideur est nulle. ` +
+          "Essayez une autre graine."
+        : "La colonie qu'on écrase pousse : elle ne touche pas encore les deux plaques.";
+}
+
 // La pièce de l'étage `e` : une ligne par poutre, de la teinte de son effort ; sa colonie et ses soudures se cachent.
 function construirePiece(e, d) {
   e.donnees = d;
@@ -872,14 +1026,19 @@ function construirePiece(e, d) {
   const geometrie = new THREE.BufferGeometry();
   const positions = new THREE.BufferAttribute(new Float32Array(Math.max(1, p) * 6), 3);
   positions.setUsage(THREE.DynamicDrawUsage);
-  const couleurs = new Float32Array(Math.max(1, p) * 6);
+  // Dans un objet, chaque sommet a une quatrième composante : son opacité.
+  const composantes = e.scene === SCENE_OBJET ? 4 : 3;
+  const tailles = composantes === 4 ? Float64Array.from(d.efforts, Math.abs).sort() : null;
+  const fort = tailles && p > 0 ? tailles[Math.floor(0.99 * (p - 1))] : 0;
+  const couleurs = new Float32Array(Math.max(1, p) * 2 * composantes);
   for (let i = 0; i < p; i++) {
-    const rgb = couleurEffort(d.efforts[i], d.effortMax);
-    couleurs.set(rgb, i * 6);
-    couleurs.set(rgb, i * 6 + 3);
+    const teintes = couleurEffort(d.efforts[i], d.effortMax);
+    if (tailles) teintes.push(opaciteEffort(d.efforts[i], fort));
+    couleurs.set(teintes, i * 2 * composantes);
+    couleurs.set(teintes, (i * 2 + 1) * composantes);
   }
   geometrie.setAttribute("position", positions);
-  geometrie.setAttribute("color", new THREE.BufferAttribute(couleurs, 3));
+  geometrie.setAttribute("color", new THREE.BufferAttribute(couleurs, composantes));
   geometrie.setDrawRange(0, p * 2);
   e.piece.geometry = geometrie;
   e.piece.visible = true;
@@ -954,6 +1113,7 @@ function mettreAJourPiece() {
 function poserExemple() {
   const m = vue.module;
   m.mycelium_objet_exemple();
+  vue.aEcraser = false;
   vue.exemple = true;
   decrireObjet("un champignon, l'exemple de la page", {
     dimensions: [0, 1, 2].map((k) => m.mycelium_objet_dimension(k)),
@@ -1019,6 +1179,8 @@ function deposer(fichier) {
   const refuser = (raison) => {
     etatObjet.className = "etat refus";
     etatObjet.textContent = `« ${fichier.name} » est refusé : ${raison}. L'objet d'avant reste montré.`;
+    // La croissance a pu finir pendant la lecture : le bouton « Écraser » se rallume.
+    mettreAJourMesures();
   };
   // La taille se vérifie avant de lire un seul octet.
   if (fichier.size > m.mycelium_objet_octets_max()) {
@@ -1029,6 +1191,8 @@ function deposer(fichier) {
   etatObjet.textContent = `Lecture de « ${fichier.name} »…`;
   const fil = new Worker("decoupe.js");
   vue.decoupe = fil;
+  // Le bouton « Écraser » s'éteint le temps de la lecture, même si plus rien ne pousse.
+  mettreAJourMesures();
   fil.onmessage = (evenement) => {
     // Un fil qu'un autre dépôt a remplacé ne dit plus rien.
     if (vue.decoupe !== fil) return;
@@ -1040,6 +1204,7 @@ function deposer(fichier) {
       const [largeur, hauteur, profondeur] = d.dimensions;
       m.mycelium_objet_poser(largeur, hauteur, profondeur);
       d.rangees.forEach((mot, i) => m.mycelium_objet_poser_rangee(i % hauteur, Math.floor(i / hauteur), mot));
+      vue.aEcraser = false;
       vue.exemple = false;
       decrireObjet(fichier.name, d);
       choixScene.value = String(SCENE_OBJET);
@@ -1068,7 +1233,7 @@ function mettreAJourObjet() {
   const morte = fini && m.mycelium_colonie_pointes() === 0 && m.mycelium_colonie_part_remplie() < 0.1;
   etatObjet.className = "etat";
   etatObjet.textContent = morte
-    ? `Avec la graine ${vue.graine}, la colonie s'est arrêtée près de sa spore, contre une paroi : essayez une autre graine.`
+    ? `Avec la graine ${vue.graine}, la colonie s'est arrêtée près de sa spore${vue.aEcraser ? "" : ", contre une paroi"} : essayez une autre graine.`
     : fini
       ? `À la fin, la colonie atteint ${(100 * m.mycelium_colonie_part_remplie()).toFixed(0)} % des cases de l'objet.`
       : "La colonie part du cœur de l'objet.";
@@ -1366,6 +1531,8 @@ function demarrer(pasDeDepart = 0) {
   vue.numero = numero;
   // La scène 11 a toujours un objet : le champignon, tant que rien n'est déposé.
   if (numero === SCENE_OBJET && m.mycelium_objet_cases() === 0) poserExemple();
+  // Quitter la scène 11 revient à la colonie qui remplit l'objet.
+  if (numero !== SCENE_OBJET && vue.aEcraser) choisirColonieDeLObjet(false);
   if (etatObjet.className === "etat refus") etatObjet.className = "etat";
   oublierPiece();
   principal.m = m;
@@ -1433,6 +1600,9 @@ function mettreAJourMesures() {
     if (vue.numero === SCENE_OBJET && !vue.exemple) {
       verdict.textContent = "Pas de référence pour un objet déposé.";
       verdict.className = "";
+    } else if (vue.numero === SCENE_OBJET && vue.aEcraser) {
+      verdict.textContent = "La page ne compare pas cette colonie à une référence ; les tests le font, pour la graine 1.";
+      verdict.className = "";
     } else if (vue.graine !== GRAINE_DE_REFERENCE) {
       verdict.textContent = "Pas de référence pour cette graine : celle des tests est la graine 1.";
       verdict.className = "";
@@ -1470,6 +1640,7 @@ function mettreAJourMesures() {
   boutonLecture.textContent = vue.enLecture ? "Pause" : "Lecture";
   mettreAJourPiece();
   mettreAJourObjet();
+  mettreAJourObjetEcrase();
 }
 
 // Une image : jouer les pas dus à la cadence (pour chaque étage montré, pas pour pas), allonger le dernier, tourner,
@@ -1495,7 +1666,11 @@ function image(maintenant) {
       }
       mettreAJourMesures();
     }
-    if (!vue.enLecture) mettreAJourMesures();
+    if (!vue.enLecture) {
+      mettreAJourMesures();
+      // La colonie qu'on écrase l'est dès la fin de sa croissance, si elle touche les deux plaques.
+      if (vue.numero === SCENE_OBJET && vue.aEcraser) calculerObjet();
+    }
   }
   for (const e of etages()) {
     // Le dernier pas ne fait que s'allonger : une pause, ou la fin, le montre entier, et il le reste.
@@ -1592,6 +1767,8 @@ boutonLecture.addEventListener("click", () => {
   if (!vue.enLecture && vue.numero === SCENE_PIECE) oublierPiece();
   // De même pour les deux pièces de la scène 10.
   if (!vue.enLecture && vue.numero === SCENE_CHOISIE) oublierPiece();
+  // Et pour l'objet.
+  if (!vue.enLecture && vue.numero === SCENE_OBJET) oublierPiece();
   vue.enLecture = !vue.enLecture;
   vue.avance = 0;
   mettreAJourMesures();
@@ -1599,6 +1776,10 @@ boutonLecture.addEventListener("click", () => {
 boutonRecommencer.addEventListener("click", () => vue.module && demarrer());
 boutonEcraser.addEventListener("click", ecraser);
 boutonEcraserDeux.addEventListener("click", ecraserLesDeux);
+boutonEcraserObjet.addEventListener("click", ecraserObjet);
+boutonRemplirObjet.addEventListener("click", () => {
+  if (vue.module && choisirColonieDeLObjet(false)) demarrer();
+});
 champFichier.addEventListener("change", () => {
   deposer(champFichier.files[0]);
   // Le même fichier, corrigé, peut se choisir de nouveau.

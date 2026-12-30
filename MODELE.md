@@ -4121,5 +4121,68 @@ Statut **mesuré**, le 29/12/2026, dans Edge sans fenêtre sur un PC Windows ; a
 
 ## Les limites
 
-- **On ne peut pas encore écraser son objet**, ni le tourner avant la découpe.
+- **On ne peut pas encore écraser son objet** (l'étape 39 l'ajoute), ni le tourner avant la découpe.
+- **Rien n'est mesuré sur un téléphone**, ni dans Firefox, Safari ou Chrome.
+
+# L'objet écrasé (étape 39, marche 6 de la 3D)
+
+Dans la scène « Votre objet », le bouton « Écraser » met entre deux plaques la
+colonie qui a poussé dans l'objet, comme la pièce de l'étape 31 : le moteur rend sa raideur, et la page montre par où passe la
+charge. L'essai est celui de l'étape 30, sans
+rien y changer. La hauteur est l'axe `z` du fichier ; la boîte de l'objet est serrée sur lui, et les plaques en couvrent la
+première et la dernière couche de cases.
+
+## Deux colonies
+
+La colonie de l'étape 37 remplit l'objet, mais l'essai la refuse presque toujours : elle ne se soude pas, et là où elle a
+épuisé la nourriture, elle laisse des segments de longueur nulle (63 sur 163 711 à la graine 1 du champignon), que l'essai
+refuse. Une seconde colonie pousse donc à sa place quand on appuie sur « Écraser » (`REGLAGES_A_ECRASER`, un choix) : un pas
+d'une case au lieu de 0,6, et l'anastomose de `colonie-piece`. Le reste est pareil. Une pointe s'arrête à chaque soudure : cette
+colonie atteint moins de cases.
+
+Un objet de moins de trois couches de cases en hauteur est refusé : il n'y aurait rien entre les deux plaques.
+
+## Ce que la page montre
+
+Les poutres d'un objet sont trop nombreuses pour se voir toutes : plus une poutre porte, plus elle est opaque (un choix). Son
+effort normal est rapporté à celui que seule une poutre sur cent dépasse ; en bleu, elle est comprimée, en rouge, tirée. La flexion et la
+torsion comptent dans le calcul, mais n'entrent ni dans la couleur ni dans l'opacité.
+
+L'essai se fait dans le fil de l'étape 31 (`docs/ecrasement.js`), qui reçoit d'abord les cases de l'objet, rejoue la même
+colonie et vérifie son empreinte.
+
+## Les mesures
+
+Statut **mesuré**, le 30/12/2026. Les 100 graines du champignon sont dans `references/objet-ecrase.txt`, et un test en refait
+sept, au bit près ; aucun test ne rejoue les autres mesures.
+
+- **Le champignon**, graines 1 à 100 : 98 relient les deux plaques, avec une raideur de 0,18 à 1,8 µN par case (médiane 0,59) ;
+  2 s'arrêtent près de leur spore. La colonie atteint 48 % des cases (médiane).
+- **Douze formes simples**, 100 graines chacune : 21 colonies sur 1 200 ne relient pas les deux plaques, 6 au plus
+  par forme.
+- **La forme et la graine** : la raideur médiane de la boule est de 0,54 µN par case, celle du cube plein de même taille, de
+  12,0. La graine compte aussi : de 0,30 à 0,93 pour la boule, de 9,1 à 17,1 pour le cube.
+- **Sans soudures**, 20 graines par forme : 226 colonies sur 240 sont refusées. Quatorze passent, dont trois de la boule : leur
+  raideur médiane est de 0,009 µN par case, contre 0,54 avec les soudures.
+- **De vrais fichiers**, les 299 de l'étape 37 : 2 sont refusés par la découpe, 26 sont trop plats. Sur les 271 autres, 5
+  graines chacun : 1 203 colonies sur 1 355 relient les deux plaques, 149 non, et 3 sont refusées comme des mécanismes ; aucune
+  ne dépasse le plafond du calcul.
+- **Dans la page** (Edge sans fenêtre, un PC Windows) : de 0,09 à 4,3 s de calcul et de 20 à 145 Mo de
+  mémoire, sur six formes (anneau, table, vase, champignon, boule, cube plein), à la graine 1 et aux graines les plus lourdes
+  de la boule et du cube.
+
+## Ce que les tests vérifient
+
+- **`etape_39_moteur.rs`** : les réglages, le choix de la colonie et ses refus, la scène 11, le fichier du champignon.
+- **`etape_39_artefact.rs`** : le vrai fil et le vrai module, sous Node : le champignon et douze boîtes percées au hasard, la
+  raideur au bit près.
+- **`etape_39_page.rs`** : les nombres du bloc tirés du code et du fichier, et la page jouée sans navigateur. **`etape_39_modele.rs`** : cette section.
+
+## Les limites
+
+- **Une raideur de réseau simulé** : ni celle de l'objet, ni celle d'un vrai matériau. Une case vaut 7 µm (étape 15, un choix) : l'objet
+  du modèle a au plus 0,224 mm de haut, quelle que soit la taille écrite dans le fichier.
+- **Une seule direction**, `z`, et des plaques d'une couche. Un objet sans dessus ni dessous plats (une boule, une
+  pointe) n'y touche que par peu de cases.
+- **Une seule graine ne dit pas la raideur d'une forme** : pour le champignon, elle va du simple au décuple.
 - **Rien n'est mesuré sur un téléphone**, ni dans Firefox, Safari ou Chrome.

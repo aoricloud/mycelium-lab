@@ -383,7 +383,9 @@
   .depot small { color: var(--encre-douce); }
   .depot input { position: absolute; width: 1px; height: 1px; opacity: 0; }
   #exemple { width: 100%; margin-top: 0.8rem; }
-  #etat-objet { margin-bottom: 0.6rem; }
+  #ecraser-objet { width: 100%; margin-bottom: 0.2rem; }
+  #remplir-objet { width: 100%; margin-bottom: 0.8rem; }
+  #etat-objet, #etat-objet-ecrase { margin-bottom: 0.6rem; }
   #nom-objet { overflow-wrap: anywhere; }
   .choix { margin-top: clamp(1rem, 2.5vw, 1.75rem); }
   .choix .note { max-width: 78ch; }
@@ -479,6 +481,35 @@
           coin : une paroi mince reste, épaissie ; une paroi de moins d'un cinquième de case peut se trouer, et un jour étroit
           peut se boucher. Un fichier STL n'a pas d'unité ; c'est souvent le millimètre.</p>
         <button id="exemple" type="button">Revenir au champignon</button>
+      </section>
+
+      <section class="bloc" id="bloc-objet-ecrase" hidden>
+        <h2>Écraser la colonie</h2>
+        <p class="description">La colonie est prise entre deux plaques : celle du bas la tient, celle du haut descend d'une
+          case, et le moteur calcule la force qu'il faut. Le haut et le bas sont ceux du fichier (son axe z). Après le calcul, les
+          filaments qui portent le plus ressortent : en bleu ceux qui sont comprimés, en rouge ceux qui sont tirés. Dans nos
+          essais sur six formes, avec Edge sur un PC, ce calcul a pris de 0,1 à 4,3 secondes.</p>
+        <button class="principal" id="ecraser-objet" type="button">Écraser</button>
+        <p class="etat" id="etat-objet-ecrase" role="status"></p>
+        <button id="remplir-objet" type="button" hidden>Revenir à la colonie qui remplit l'objet</button>
+        <dl class="mesures">
+          <div class="large"><dt>Raideur, dans le modèle</dt><dd><output id="raideur-objet">—</output>
+            <span id="raideur-si-objet" class="note"></span></dd></div>
+          <div class="large"><dt>Hauteur, dans le modèle</dt><dd><output id="hauteur-objet">—</output></dd></div>
+          <div><dt>Nœuds tenus / poussés</dt><dd><output id="appuis-objet">—</output></dd></div>
+          <div><dt>Poutres</dt><dd><output id="poutres-objet">—</output></dd></div>
+          <div><dt>Ponts d'anastomose</dt><dd><output id="ponts-objet">—</output></dd></div>
+          <div><dt>Plus grand effort</dt><dd><output id="effort-objet">—</output></dd></div>
+        </dl>
+        <p class="note">Ce chiffre est la raideur des filaments simulés qui ont poussé dans la forme de votre objet, avec une
+          raideur de filament choisie par nous : ce n'est pas celle de votre objet, ni celle d'un vrai mycélium. Dans le modèle, une
+          case vaut 7 µm, un choix aussi, quelle que soit la taille de l'objet dans le fichier.</p>
+        <p class="note">Il change beaucoup d'une graine à l'autre : pour le champignon, de 0,18 à 1,8 µN par case sur les graines 1
+          à 100, sauf deux où la colonie s'arrête avant de toucher les plaques.</p>
+        <p class="note">Pourquoi une autre colonie : celle qui remplit l'objet ne se soude pas, et là où elle a épuisé la
+          nourriture, elle laisse des filaments de longueur nulle, que le calcul refuse presque toujours. Celle qu'on écrase avance
+          à plus grands pas et soude ses filaments entre eux. Elle remplit moins : environ la moitié des cases dans le
+          champignon.</p>
       </section>
 
       <section class="bloc" id="bloc-piece" hidden>
