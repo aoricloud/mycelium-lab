@@ -169,13 +169,22 @@ impl MatriceCreuse {
     ///
     /// # Panics
     ///
-    /// Panique si un ajout tombe hors du motif : un bloc qui n'est pas rangé, ou une place hors du bloc (le message contient
+    /// Panique si la liste d'un nœud n'est pas strictement croissante, ou nomme un nœud qui n'existe pas (le message contient
+    /// « n'est pas un motif ») ; si un ajout tombe hors du motif : un bloc qui n'est pas rangé, ou une place hors du bloc (le message contient
     /// « hors du motif ») ; ou si `a` n'est pas un nœud.
     pub fn depuis_blocs(
         cote: usize,
         voisins: &[Vec<usize>],
         ajouts: impl FnOnce(&mut dyn FnMut(usize, usize, usize, usize, f64)),
     ) -> MatriceCreuse {
+        for (a, liste) in voisins.iter().enumerate() {
+            let croissante = liste.windows(2).all(|paire| paire[0] < paire[1]);
+            assert!(
+                croissante && liste.last().is_none_or(|&b| b < voisins.len()),
+                "la liste du nœud {a}, {liste:?}, n'est pas un motif de {} nœuds",
+                voisins.len()
+            );
+        }
         let n = cote * voisins.len();
         let mut debuts = Vec::with_capacity(n + 1);
         debuts.push(0);

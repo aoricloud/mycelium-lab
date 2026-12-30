@@ -270,11 +270,13 @@ pub fn obstacles_3d(
     forme: &Forme3d,
 ) -> Result<Vec<Bloc>, ErreurMoule3d> {
     let libres = libres_3d(largeur, hauteur, profondeur, forme)?;
-    Ok(decomposer_3d(largeur, hauteur, profondeur, &libres))
+    Ok(obstacles_des_cases(largeur, hauteur, profondeur, &libres))
 }
 
-/// Découpe en pavés les cases bloquées (les `false`) d'un cube `largeur × hauteur × profondeur` (voir [`obstacles_3d`]).
-fn decomposer_3d(largeur: usize, hauteur: usize, profondeur: usize, libres: &[bool]) -> Vec<Bloc> {
+/// Découpe en pavés les cases bloquées (les `false`) d'un cube `largeur × hauteur × profondeur`, comme le dit
+/// [`obstacles_3d`] : les obstacles d'un moule donné par la liste de ses cases ([`crate::objet3d`]). `libres` a une case
+/// par case du cube, à l'indice `(z * hauteur + y) * largeur + x`.
+pub fn obstacles_des_cases(largeur: usize, hauteur: usize, profondeur: usize, libres: &[bool]) -> Vec<Bloc> {
     let tranche = largeur * hauteur;
     let mut paves = Vec::new();
     // Les pavés ouverts à la tranche précédente : `(x0, y0, x1, y1, z0)`, par rectangle croissant.
