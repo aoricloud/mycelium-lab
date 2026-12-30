@@ -39,7 +39,7 @@
 //! | 10     | `scenarios/colonie-piece-9850.txt` | 33 puis 36, la pièce choisie pour sa raideur      |
 //!
 //! La scène 10 est la variante 9850 d'une recherche de 24 000 pièces (`references/choix-piece.txt`), son texte tel que la
-//! recherche l'écrit ; la scène 9 en est la variante 0. De l'étape 33 à l'étape 36, la scène 10 était la variante 77.
+//! recherche l'écrit ; la scène 9 en est la variante 0. De l'étape 33 à l'étape 35, la scène 10 était la variante 77.
 //!
 //! Ces numéros sont fixes : la page et les tests les emploient. Avant tout choix, la scène est la 0. Choisir n'agit
 //! pas sur la colonie en cours : le choix ne vaut que pour le **prochain** [`mycelium_colonie_demarrer`], et il tient

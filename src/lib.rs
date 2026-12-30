@@ -41,6 +41,8 @@
 //! - [`moule3d`] : le moule en volume (pavé, coquille, boule, tore, labyrinthe), développé en lignes `obstacle` d'un
 //!   scénario de colonie, et la part de la cavité que la colonie atteint — l'étape 26, la troisième marche de la 3D :
 //!   elle ne change rien au noyau de la colonie ;
+//! - [`objet3d`] : l'objet déposé, un fichier STL lu et découpé en cases par un calcul en entiers, et le scénario de la colonie
+//!   qui y pousse — l'étape 37, la sixième marche de la 3D : une couche à part, elle ne change rien au noyau de la colonie ;
 //! - [`piece`] : mesurer la pièce que la colonie remplit (carte de densité, bilan de nourriture, plus grand morceau
 //!   connecté, traversée d'un bord à l'autre) — l'étape M0 : elle mesure, elle ne change rien à la simulation ;
 //! - [`systeme`] : le solveur linéaire du calcul de raideur (Cholesky d'une matrice pleine, mise à l'échelle par la
@@ -93,6 +95,7 @@ pub mod moule;
 pub mod moule3d;
 pub mod nuage;
 pub mod nuage3d;
+pub mod objet3d;
 pub mod piece;
 pub mod poutres;
 pub mod poutres3d;

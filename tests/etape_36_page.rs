@@ -432,7 +432,8 @@ fn les_nombres_du_bloc_ne_se_coupent_pas_au_bout_d_une_ligne() {
 #[test]
 #[cfg_attr(not(feature = "etape-36"), ignore)]
 fn l_attente_annoncee_est_celle_qu_on_a_mesuree() {
-    // Les durées sont mesurées dans un vrai navigateur, à la main : `MODELE.md` les écrit, la page les arrondit.
+    // Les durées sont mesurées dans un vrai navigateur, à la main : `MODELE.md` les écrit, la page arrondit la plus
+    // courte, et la plus longue au-dessus.
     let modele = sans_blancs(&lire_fichier("MODELE.md"));
     let debut = "« Écraser les deux » a pris de ";
     assert_eq!(modele.matches(debut).count(), 1, "MODELE.md dit les durées mesurées, une fois");
@@ -442,11 +443,12 @@ fn l_attente_annoncee_est_celle_qu_on_a_mesuree() {
     let (courte, longue) = (duree(mots[0]), duree(mots[2]));
     assert!(mots[1] == "à" && mots[3].starts_with('s') && courte < longue, "de … à … s : {mots:?}");
     let phrase = format!(
-        "Il faut {courte:.0} à {longue:.0} secondes sur le PC des essais, avec Edge ; un téléphone peut être plus lent."
+        "Il faut {courte:.0} à {:.0} secondes sur le PC des essais, avec Edge ; un téléphone peut être plus lent.",
+        longue.ceil()
     );
     let html = sans_blancs(&lire_fichier("docs/colonie.html"));
     assert_eq!(html.matches(&phrase).count(), 1, "la page dit « {phrase} »");
-    assert!(phrase.contains("4 à 6 secondes"), "ce que les mesures donnent aujourd'hui : {phrase}");
+    assert!(phrase.contains("4 à 7 secondes"), "ce que les mesures donnent aujourd'hui : {phrase}");
 }
 
 /// Vrai si Node est là ; sur une machine de la CI, il doit l'être.
