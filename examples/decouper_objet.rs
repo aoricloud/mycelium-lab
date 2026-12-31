@@ -19,7 +19,7 @@ use std::process::ExitCode;
 use mycelium_lab::colonie3d::{Colonie3d, lire_scenario_colonie3d};
 use mycelium_lab::image::ecrire_png;
 use mycelium_lab::moule3d::part_remplie;
-use mycelium_lab::objet3d::{COTE, Cases, Objet, REGLAGES, decouper, lire_stl};
+use mycelium_lab::objet3d::{COTE, Cases, Objet, REGLAGES, decouper, lire_stl, trop_long};
 
 /// Le côté d'une case, en pixels.
 const CASE: usize = 8;
@@ -48,9 +48,12 @@ fn main() -> ExitCode {
 /// Lit et découpe le fichier, écrit ce que la découpe a vu, et rend l'objet.
 fn decrire(fichier: &str) -> Result<Objet, String> {
     let octets = std::fs::read(fichier).map_err(|e| format!("{fichier} : {e}"))?;
-    let objet = lire_stl(&octets)
-        .and_then(|triangles| decouper(&triangles, COTE))
-        .map_err(|e| format!("{fichier} est refusé : {e:?}"))?;
+    let refus = |e| format!("{fichier} est refusé : {e:?}");
+    let triangles = lire_stl(&octets).map_err(refus)?;
+    if trop_long(&triangles, COTE) {
+        return Err(format!("{fichier} est refusé : trop long à découper"));
+    }
+    let objet = decouper(&triangles, COTE).map_err(refus)?;
     let cases = &objet.cases;
     let (x, y, z) = cases.spore().ok_or("un objet découpé a une case")?;
     println!("boite {} {} {}", cases.largeur, cases.hauteur, cases.profondeur);

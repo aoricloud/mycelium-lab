@@ -4105,10 +4105,11 @@ Statut **mesuré**, le 29/12/2026, dans Edge sans fenêtre sur un PC Windows ; a
 
 - **L'attente**, du dépôt à la colonie : de 0,3 à 0,9 s pour cinq objets, du vase au cube plein, dont un vrai
   fichier de 7,8 Mo.
-- **Le plus long arrêt de l'image** : 0,22 s, au départ du cube plein, le plus gros objet possible. La découpe se fait dans
+- **Le plus long arrêt de l'image** : 0,22 s, au départ du cube plein, le plus gros objet possible. (Depuis l'étape 40, un
+  téléchargement l'arrête jusqu'à 0,6 s.) La découpe se fait dans
   un fil à part, et l'exemple est embarqué déjà découpé.
 - **Le pire fichier essayé**, 32 Mo de grands triangles : le fil est arrêté à 20 secondes, sans arrêt
-  visible de l'image (5 ms).
+  visible de l'image (5 ms). (Depuis l'étape 40, la page refuse ce fichier avant de le découper.)
 
 ## Ce que les tests vérifient
 
@@ -4186,3 +4187,88 @@ sept, au bit près ; aucun test ne rejoue les autres mesures.
   pointe) n'y touche que par peu de cases.
 - **Une seule graine ne dit pas la raideur d'une forme** : pour le champignon, elle va du simple au décuple.
 - **Rien n'est mesuré sur un téléphone**, ni dans Firefox, Safari ou Chrome.
+
+# La colonie dans un fichier (étape 40, marche 6 de la 3D)
+
+Dans la scène « Votre objet », le bouton « Télécharger » donne un fichier STL des filaments que montre le dessin, pour l'ouvrir
+dans un outil 3D. Rien n'est ajouté au modèle : `src/fichier3d.rs` lit les traits, et n'y change rien.
+
+## Ce que le fichier contient
+
+- **Avant l'écrasement**, les filaments de la colonie montrée, au pas montré, à des détails plus petits qu'un tube près.
+- **Après**, le réseau élagué de l'étape 30, ponts compris, à sa place d'avant la descente de la plaque : la colonie sans ses
+  bouts qui pendent. Quelques boucles tenues par un seul point y restent (jusqu'à 3,3 % des poutres, dans le vase).
+- **Pas l'objet**, ni les couleurs : le STL n'en a pas. Le fichier est dans le repère de celui du visiteur, à la même
+  échelle : ouverts ensemble, les deux se superposent. D'un fichier de plusieurs morceaux, seul le plus grand a une colonie. L'exemple de la page, dont le visiteur n'a pas le fichier, est posé à
+  l'origine.
+
+## Des traits aux tubes
+
+Un filament du moteur n'a pas d'épaisseur. Chaque suite de traits devient un tube fermé à six côtés, de **0,15 case de rayon** :
+un choix, pour que les filaments se voient sans boucher les vides, et non le diamètre d'une hyphe. Le tube suit un coude
+jusqu'à 60 degrés ; au-delà, ou si les traits sont trop courts pour que ses anneaux ne se croisent pas, il s'arrête et un
+autre repart du même point.
+
+Là où la nourriture s'épuise, le moteur laisse des milliers de traits minuscules. Un point à moins de 0,3 case du dernier
+gardé est sauté, sauf s'il est un raccord, où un autre filament commence : celui-là n'est sauté qu'à moins de 0,06 case, pour que la
+branche recouvre encore le tube.
+
+Les tubes se recouvrent là où les filaments se touchent : l'objet est leur réunion, comme `lire_stl` et la découpe la lisent. Le
+fichier n'est pas une seule surface.
+
+## La place de l'objet, et la borne de la découpe
+
+La découpe rend aussi le coin de sa première case dans le repère du fichier (`Objet::origine`). Et la page
+borne son travail : au-delà d'un milliard d'opérations (`TRAVAIL_MAX`, un choix), le fichier est refusé avant d'être découpé. Le plus long des 299 vrais
+fichiers de l'étape 37 en demande 112 millions.
+
+## Les mesures
+
+Statut **mesuré**, le 31/12/2026, à la graine 1 ; un test refait les deux fichiers du champignon, au bit près
+(`references/colonie-en-stl.txt`) ; aucun test ne rejoue les autres mesures.
+
+| Forme | La colonie qui remplit | Le réseau écrasé |
+|---|---|---|
+| vase | 11,4 Mo | 6,6 Mo |
+| anneau | 13,1 Mo | 4,2 Mo |
+| table | 18,0 Mo | 4,9 Mo |
+| champignon | 30,8 Mo, 615 064 triangles | 7,2 Mo, 144 812 triangles |
+| boule | 55,4 Mo | 12,2 Mo |
+| cube plein | 95,1 Mo | 17,4 Mo |
+
+- **D'un seul tenant** : dans ces douze fichiers, les tubes se tiennent tous.
+- **Dans la page** (Edge sans fenêtre, un PC Windows) : de 0,05 à 0,6 s, du vase au cube plein ; la mémoire du module ne monte pas.
+- **Dans Blender 5.3**, sans fenêtre : les fichiers du champignon et du vase s'ouvrent, à la taille de l'objet, à quelques pour
+  cent près. Blender réunit les sommets de même place et ôte les faces écrites deux fois ; il reste de 11 à 27 arêtes par
+  fichier qui touchent plus de deux faces.
+- **Ce qui déborde** : jusqu'à 1,41 case hors de l'objet. Dans le vase, dont la paroi est mince, 61 % des sommets sont dehors ;
+  dans le champignon, 26 %.
+
+## Ce que les tests vérifient
+
+- **`etape_40_fichier.rs`** : les chaînes, les points sautés, des tubes fermés dont aucun côté n'est retourné, le fichier relu
+  par `lire_stl`, et ceux du champignon, d'un seul tenant.
+- **`etape_40_place.rs`** : la place de l'objet, la borne de la découpe et le pont.
+- **`etape_40_page.rs`** : le bloc, et la page jouée sans navigateur : ses fichiers sont ceux du moteur, au bit près.
+  **`etape_40_modele.rs`** : cette section.
+- **`etape_40_tenue.rs`** (ajouté par le juge) : chaque anneau est un hexagone régulier dans le plan qui coupe le coude ; loin
+  de zéro le fichier reste fermé ; les tubes du champignon se coupent vraiment (un point de l'un dans un tronçon de l'autre) ; le
+  pont oublie tout après le dernier morceau ; la page ne promet pas l'impression.
+
+## Les limites
+
+- **L'épaisseur est un choix.** Le poids, le volume ou la solidité d'une impression de ce fichier ne disent rien d'un
+  mycélium.
+- **La colonie déborde de l'objet** : elle remplit des cases, prises dès que l'objet en occupe un petit coin, et un tube posé contre
+  leur paroi en sort encore de son rayon.
+- **Loin de zéro, ou minuscule** : un STL n'a que des nombres de 32 bits. Pour un objet d'une unité posé à un million de
+  l'origine, les tubes sont plus fins que le pas de ces nombres : 97 % des triangles du champignon n'ont plus d'aire. Le
+  fichier reste fermé, sans nombre qui n'en est pas un, mais ne montre plus les filaments. Statut **mesuré** par le juge, le
+  31/12/2026 ; un test garde le fichier fermé (`etape_40_tenue.rs`).
+- **La borne n'est pas un délai** : sous le milliard d'opérations, une découpe dure encore. Un fichier fait exprès de
+  204 332 triangles (51 080 aiguilles qui traversent la boîte), juste sous la borne, se découpe en 15 à 18 secondes ici, et en 15 à 25
+  secondes dans le module de la page, selon la charge du PC (statut **mesuré** par le juge, le 31/12/2026, un PC Windows, avec Bun ;
+  aucun test ne le rejoue). Dans la page, le délai de garde de 20 secondes reste la seule borne en temps : il peut tomber avant la fin
+  d'une découpe que la borne a laissée passer.
+- **Pas essayé** : imprimer ces fichiers, les ouvrir dans un autre outil que Blender, les télécharger sur un téléphone, ou avec
+  Firefox, Safari ou Chrome.

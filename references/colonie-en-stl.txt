@@ -1,0 +1,3 @@
+# Les fichiers du champignon de la page (étape 40). Écrit par examples/colonie_en_stl.rs.
+colonie 30753284 615064 a2cdbd6dbcf74f8a6bc7c0309d6bc9158f6ef6dc8660710a6f765dab11ec9f9f
+ecrase 7240684 144812 4ee765cce159c2ec9c2f46a7cb32b5e03db60b520d5dd1a7b45ed5655cd14e30
