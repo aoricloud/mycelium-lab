@@ -84,6 +84,11 @@ pub const SEUIL: usize = 8;
 /// Un fichier mal fermé est refusé s'il a plus d'un point douteux pour ce nombre de points dans l'objet.
 pub const DOUTE_MAX: usize = 5;
 
+/// Au-delà de ce nombre d'opérations, une découpe est trop longue pour un fichier venu d'un inconnu ([`trop_long`]) : un choix. On
+/// compte, à chaque tour, une opération par triangle, et pour chacune des trois directions, une par point d'essai de la boîte et
+/// une par droite à comparer à un triangle.
+pub const TRAVAIL_MAX: u64 = 1_000_000_000;
+
 /// Les lignes du scénario de la page, en plus de l'objet : la nourriture de `colonie-cube`, partout la même, et le
 /// thigmotropisme des moules. La croissance est un choix : un pas plus court que celui des moules (0,6 case au lieu de 1),
 /// parce qu'à un pas d'une case la colonie meurt plus souvent près de la spore dans un objet mince.
@@ -145,6 +150,9 @@ pub struct Objet {
     pub triangles: usize,
     /// Le côté d'une case, dans l'unité du fichier.
     pub cote_de_case: f64,
+    /// Le coin de la case `(0, 0, 0)` de `cases`, dans le repère du fichier : un point `(x, y, z)`, en cases, y est à
+    /// `origine + cote_de_case · (x, y, z)`.
+    pub origine: [f64; 3],
     /// Le nombre d'arêtes qui ne sont pas parcourues autant de fois dans un sens que dans l'autre ; 0 : surface fermée.
     pub aretes_ouvertes: usize,
     /// Le nombre de points d'essai dans l'objet, à la dernière découpe : ceux du morceau gardé, et aussi ceux des autres
@@ -264,7 +272,16 @@ type Point = [i64; 3];
 struct Pose {
     boite: [usize; 3],
     points: Vec<[Point; 3]>,
+    /// Le coin de la boîte, dans le repère du fichier.
+    coin: [f64; 3],
     cote_de_case: f64,
+}
+
+/// Vrai si le premier tour de [`decouper`] demanderait plus de [`TRAVAIL_MAX`] opérations : un fichier fait exprès, de grands
+/// triangles par dizaines de milliers, l'occuperait des minutes. Les tours suivants, eux, s'arrêtent d'eux-mêmes à cette borne. Faux pour
+/// des triangles que [`decouper`] refuse avant de commencer.
+pub fn trop_long(triangles: &[Triangle], cote: usize) -> bool {
+    poser(triangles, cote.clamp(1, COTE)).is_ok_and(|pose| travail(&pose) > TRAVAIL_MAX)
 }
 
 /// Découpe la surface en cases, `cote` au plus par côté (voir « La découpe, en entiers » dans la doc du module). Les
@@ -272,11 +289,12 @@ struct Pose {
 ///
 /// # Errors
 ///
-/// [`ErreurObjet::SansTriangle`], [`ErreurObjet::NombreInvalide`], puis [`ErreurObjet::TropOuvert`], puis
-/// [`ErreurObjet::TropMince`].
+/// [`ErreurObjet::SansTriangle`], [`ErreurObjet::NombreInvalide`], [`ErreurObjet::TropMince`] pour un objet sans étendue,
+/// puis [`ErreurObjet::TropOuvert`], puis [`ErreurObjet::TropMince`].
 pub fn decouper(triangles: &[Triangle], cote: usize) -> Result<Objet, ErreurObjet> {
     let cote = cote.clamp(1, COTE);
     let mut pose = poser(triangles, cote)?;
+    let mut reste = TRAVAIL_MAX.saturating_sub(travail(&pose));
     let mut objet = decouper_la_pose(&pose)?;
     let (aretes_ouvertes, morceaux) = (compter_les_aretes_ouvertes(&pose.points), objet.morceaux);
     // Tant qu'il y a plusieurs morceaux, les triangles des autres s'en vont, et le plus grand se redécoupe seul, plus gros. À
@@ -289,16 +307,20 @@ pub fn decouper(triangles: &[Triangle], cote: usize) -> Result<Objet, ErreurObje
         }
         let mut garde = gardes.into_iter();
         restants.retain(|_| garde.next().unwrap_or(false));
-        // Un morceau qui, seul, ne se découpe plus garde sa découpe d'avant.
+        // Un morceau qui, seul, ne se découpe plus, ou plus dans le travail qui reste, garde sa découpe d'avant.
         let Ok(suivante) = poser(&restants, cote) else { break };
+        let Some(apres) = reste.checked_sub(travail(&suivante)) else { break };
         let Ok(suivant) = decouper_la_pose(&suivante) else { break };
+        reste = apres;
         (pose, objet) = (suivante, suivant);
     }
+    let coin = objet.masque.coin();
     let (cases, _) = objet.masque.plus_grand_morceau().ok_or(ErreurObjet::TropMince)?;
     Ok(Objet {
         cases,
         triangles: triangles.len(),
         cote_de_case: pose.cote_de_case,
+        origine: std::array::from_fn(|k| pose.coin[k] + coin[k] as f64 * pose.cote_de_case),
         aretes_ouvertes,
         points_dedans: objet.dedans,
         points_douteux: objet.douteux,
@@ -318,6 +340,7 @@ struct Decoupe {
 fn decouper_la_pose(pose: &Pose) -> Result<Decoupe, ErreurObjet> {
     let boite = pose.boite;
     let fine = boite.map(|cases| cases * SOUS);
+
     let mut votes = vec![0u8; fine[0] * fine[1] * fine[2]];
     for axe in 0..3 {
         voter(&pose.points, fine, axe, &mut votes);
@@ -438,7 +461,8 @@ fn poser(triangles: &[Triangle], cote: usize) -> Result<Pose, ErreurObjet> {
     }
     let point = |s: &[f32; 3]| std::array::from_fn(|k| sur_la_grille(f64::from(s[k]) - bas[k]) + marge[k]);
     let points = triangles.iter().map(|t| [point(&t[0]), point(&t[1]), point(&t[2])]).collect();
-    Ok(Pose { boite, points, cote_de_case: etendue / cote as f64 })
+    let coin = std::array::from_fn(|k| bas[k] - marge[k] as f64 / echelle);
+    Ok(Pose { boite, points, coin, cote_de_case: etendue / cote as f64 })
 }
 
 /// Le nombre d'arêtes, entre deux points de la grille, qui ne sont pas parcourues autant de fois dans un sens que dans
@@ -465,6 +489,22 @@ fn compter_les_aretes_ouvertes(points: &[[Point; 3]]) -> usize {
 const DEDANS: u8 = 1;
 const DEHORS: u8 = 4;
 
+/// Les rangs des points d'essai entre les coordonnées extrêmes d'un triangle selon l'axe `k`, bornes comprises.
+fn entre(&[a, b, c]: &[Point; 3], fine: [usize; 3], k: usize) -> std::ops::Range<usize> {
+    let (bas, haut) = (a[k].min(b[k]).min(c[k]), a[k].max(b[k]).max(c[k]));
+    ((bas + ECART / 2 - 1) / ECART) as usize..(((haut + ECART / 2) / ECART) as usize).min(fine[k])
+}
+
+/// Les opérations d'un tour de la découpe (voir [`TRAVAIL_MAX`]).
+fn travail(pose: &Pose) -> u64 {
+    let fine = pose.boite.map(|cases| cases * SOUS);
+    let droites = |t: &[Point; 3]| {
+        let [x, y, z] = [0, 1, 2].map(|k| entre(t, fine, k).len() as u64);
+        x * y + y * z + z * x
+    };
+    3 * (fine[0] * fine[1] * fine[2]) as u64 + pose.points.iter().map(|t| 1 + droites(t)).sum::<u64>()
+}
+
 /// Ajoute aux `votes` ce que les droites parallèles à `axe` disent de chaque point d'une boîte de `fine` points.
 fn voter(points: &[[Point; 3]], fine: [usize; 3], axe: usize, votes: &mut [u8]) {
     // Les deux autres axes, dans l'ordre qui garde le sens direct.
@@ -474,7 +514,8 @@ fn voter(points: &[[Point; 3]], fine: [usize; 3], axe: usize, votes: &mut [u8]) 
     let mut traversees = vec![0i32; votes.len()];
     let mut totaux = vec![0i32; fine[u] * fine[v]];
     let lieu = |i: usize| i as i64 * ECART + ECART / 2;
-    for &[a, b, c] in points {
+    for t in points {
+        let &[a, b, c] = t;
         let ab: Point = std::array::from_fn(|k| b[k] - a[k]);
         let ac: Point = std::array::from_fn(|k| c[k] - a[k]);
         let normale: Point =
@@ -483,13 +524,8 @@ fn voter(points: &[[Point; 3]], fine: [usize; 3], axe: usize, votes: &mut [u8]) 
         if sens == 0 {
             continue;
         }
-        // Les rangs des points entre les coordonnées extrêmes du triangle, bornes comprises.
-        let entre = |k: usize| {
-            let (bas, haut) = (a[k].min(b[k]).min(c[k]), a[k].max(b[k]).max(c[k]));
-            ((bas + ECART / 2 - 1) / ECART) as usize..(((haut + ECART / 2) / ECART) as usize).min(fine[k])
-        };
-        for j in entre(v) {
-            for i in entre(u) {
+        for j in entre(t, fine, v) {
+            for i in entre(t, fine, u) {
                 let mut q: Point = [0; 3];
                 q[u] = lieu(i);
                 q[v] = lieu(j);
@@ -603,20 +639,30 @@ impl Cases {
         Some((Cases { libres, ..*self }, nombre))
     }
 
+    /// Les cases de l'objet, dans l'ordre de leurs indices.
+    fn occupees(&self) -> impl Iterator<Item = (usize, usize, usize)> + '_ {
+        (0..self.libres.len()).filter(|&i| self.libres[i]).map(|i| self.case(i))
+    }
+
+    /// Le coin du bas de la plus petite boîte qui contient les cases de l'objet ; la case `(0, 0, 0)` s'il n'y en a aucune.
+    fn coin(&self) -> [usize; 3] {
+        self.occupees()
+            .map(|(x, y, z)| [x, y, z])
+            .reduce(|b, c| std::array::from_fn(|k| b[k].min(c[k])))
+            .unwrap_or_default()
+    }
+
     /// Le plus grand morceau d'un seul tenant (par les faces), dans la plus petite boîte qui le contient, et le nombre de
     /// morceaux ; `None` s'il n'y a aucune case. À égalité, le morceau de la case de plus petit indice.
     pub fn plus_grand_morceau(&self) -> Option<(Cases, usize)> {
         let (seul, nombre) = self.isoler()?;
-        let gardees = || (0..seul.libres.len()).filter(|&i| seul.libres[i]).map(|i| self.case(i));
-        let (mut bas, mut haut) = ((usize::MAX, usize::MAX, usize::MAX), (0, 0, 0));
-        for (x, y, z) in gardees() {
-            bas = (bas.0.min(x), bas.1.min(y), bas.2.min(z));
-            haut = (haut.0.max(x), haut.1.max(y), haut.2.max(z));
-        }
-        let (largeur, hauteur, profondeur) = (haut.0 - bas.0 + 1, haut.1 - bas.1 + 1, haut.2 - bas.2 + 1);
+        let gardees = || seul.occupees();
+        let bas = seul.coin();
+        let haut = gardees().fold([0; 3], |h, (x, y, z)| [h[0].max(x), h[1].max(y), h[2].max(z)]);
+        let [largeur, hauteur, profondeur] = std::array::from_fn(|k| haut[k] - bas[k] + 1);
         let mut cases = Cases { largeur, hauteur, profondeur, libres: vec![false; largeur * hauteur * profondeur] };
         for (x, y, z) in gardees() {
-            let i = cases.indice(x - bas.0, y - bas.1, z - bas.2);
+            let i = cases.indice(x - bas[0], y - bas[1], z - bas[2]);
             cases.libres[i] = true;
         }
         Some((cases, nombre))

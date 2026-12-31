@@ -1,7 +1,7 @@
 // La page de la colonie dans le cube (étapes 21 et 25 de Mycelium Lab, la deuxième marche de la 3D).
 //
 // Elle charge le module WebAssembly `mycelium.wasm`, celui des autres pages, et n'emploie que ses exportations
-// `mycelium_colonie_*` : le moteur calcule, la page ne fait que dessiner. Le dessin passe par three.js, copié dans
+// `mycelium_*` : le moteur calcule, la page ne fait que dessiner. Le dessin passe par three.js, copié dans
 // `bibliotheques/three/` : aucune ressource ne vient d'un autre site.
 //
 // La colonie est un seul objet `LineSegments`, dont les tampons de positions et de couleurs sont réservés une fois
@@ -235,6 +235,9 @@ const blocObjetEcrase = document.getElementById("bloc-objet-ecrase");
 const boutonEcraserObjet = document.getElementById("ecraser-objet");
 const boutonRemplirObjet = document.getElementById("remplir-objet");
 const etatObjetEcrase = document.getElementById("etat-objet-ecrase");
+const blocFichier = document.getElementById("bloc-fichier");
+const boutonTelecharger = document.getElementById("telecharger");
+const etatFichier = document.getElementById("etat-fichier");
 const sortieRaideurObjet = document.getElementById("raideur-objet");
 const sortieRaideurSiObjet = document.getElementById("raideur-si-objet");
 const sortieHauteurObjet = document.getElementById("hauteur-objet");
@@ -295,6 +298,8 @@ const vue = {
   empreinteLue: false,
   // Vrai tant que l'objet posé est le champignon de l'exemple ; faux avant de le poser, et pour un objet déposé.
   exemple: false,
+  // Le nom de l'objet, le côté d'une case et le coin de la première, dans le repère de son fichier.
+  place: null,
   // Le fil de la découpe en cours (un Worker), ou null, et son délai de garde.
   decoupe: null,
   garde: 0,
@@ -675,6 +680,7 @@ function oublierPiece() {
     sortie.removeAttribute("title");
   }
   sortieRaideurSiObjet.textContent = "";
+  etatFichier.textContent = "";
   etatObjetEcrase.className = "etat";
   for (const sorties of Object.values(COMPARAISON)) {
     for (const sortie of sorties) {
@@ -941,6 +947,11 @@ function ecraserObjet() {
 function calculerObjet() {
   const m = vue.module;
   if (enCalcul() || m.mycelium_colonie_plaques_touchees() !== 3) return;
+  // Déjà écrasée : le calcul rendrait les mêmes nombres. La plaque remonte et redescend.
+  if (principal.donnees) {
+    principal.descente = 0;
+    return;
+  }
   vue.enLecture = false;
   vue.avance = 0;
   const temps = m.mycelium_colonie_temps();
@@ -1115,6 +1126,7 @@ function poserExemple() {
   m.mycelium_objet_exemple();
   vue.aEcraser = false;
   vue.exemple = true;
+  retenirPlace("champignon", m.mycelium_objet_cote_de_case(), [0, 1, 2].map((k) => m.mycelium_objet_origine(k)));
   decrireObjet("un champignon, l'exemple de la page", {
     dimensions: [0, 1, 2].map((k) => m.mycelium_objet_dimension(k)),
     cases: m.mycelium_objet_cases(),
@@ -1155,6 +1167,7 @@ function raisonDuRefusDeLObjet(code, detail) {
     6: "il ne contient aucun triangle",
     7: "l'objet est trop mince : découpé en 32 cases, il n'en reste rien",
     8: "sa surface a trop de trous, ou de triangles à l'envers, pour dire où est le dedans ; réparez-le dans le logiciel qui l'a fait",
+    9: "ses triangles sont trop grands et trop nombreux pour être découpés ici",
   };
   return raisons[code] ?? "le moteur ne l'a pas lu";
 }
@@ -1206,6 +1219,7 @@ function deposer(fichier) {
       d.rangees.forEach((mot, i) => m.mycelium_objet_poser_rangee(i % hauteur, Math.floor(i / hauteur), mot));
       vue.aEcraser = false;
       vue.exemple = false;
+      retenirPlace(fichier.name.replace(/\.stl$/i, ""), d.coteDeCase, d.origine);
       decrireObjet(fichier.name, d);
       choixScene.value = String(SCENE_OBJET);
       demarrer();
@@ -1222,6 +1236,54 @@ function deposer(fichier) {
     refuser(`sa lecture n'a pas abouti en ${GARDE_DECOUPE} secondes`);
   }, GARDE_DECOUPE * 1000);
   fil.postMessage({ module: vue.compile, fichier });
+}
+
+// Retient le nom de l'objet, le côté d'une case et le coin de la première dans son fichier : le fichier téléchargé s'y pose.
+function retenirPlace(nom, cote, origine) {
+  vue.place = { nom, cote, origine };
+}
+
+// Le bouton « Télécharger » : les traits du dessin (la colonie, ou le réseau écrasé, sans ses déplacements) sont donnés au
+// moteur, qui en fait un STL, rendu morceau par morceau. Un mot de 32 bits a son premier octet en poids faible, comme la mémoire
+// des machines usuelles.
+function telecharger() {
+  const m = vue.module;
+  if (!m || vue.numero !== SCENE_OBJET) return;
+  const { nom, cote, origine } = vue.place;
+  const d = principal.donnees;
+  m.mycelium_fichier_commencer(cote, ...origine);
+  if (d) {
+    const bout = (i) => d.noeuds.subarray(3 * d.bouts[i], 3 * d.bouts[i] + 3);
+    for (let i = 0; i < d.bouts.length; i += 2) m.mycelium_fichier_trait(...bout(i), ...bout(i + 1));
+  } else {
+    const s = (i, k) => m.mycelium_colonie_segment(i, k);
+    const n = m.mycelium_colonie_nb_segments();
+    for (let i = 0; i < n; i++) m.mycelium_fichier_trait(s(i, 0), s(i, 1), s(i, 2), s(i, 3), s(i, 4), s(i, 5));
+  }
+  const triangles = m.mycelium_fichier_finir() >>> 0;
+  const morceaux = [];
+  for (let n = m.mycelium_fichier_suite(); n > 0; n = m.mycelium_fichier_suite()) {
+    const mots = new Uint32Array(n);
+    for (let i = 0; i < n; i++) mots[i] = m.mycelium_fichier_mot(i);
+    morceaux.push(mots);
+  }
+  const fichier = new Blob(morceaux, { type: "model/stl" });
+  const lien = document.createElement("a");
+  lien.href = URL.createObjectURL(fichier);
+  lien.download = `${nom}-${d ? "ecrase" : "colonie"}-${vue.graine}.stl`;
+  lien.click();
+  // Le navigateur a pris le fichier : sa mémoire est rendue un peu plus tard.
+  setTimeout(() => URL.revokeObjectURL(lien.href), 60000);
+  etatFichier.textContent =
+    `« ${lien.download} » : ${d ? "le réseau écrasé" : "la colonie"} au pas ${m.mycelium_colonie_temps()}, ` +
+    `${entier(triangles)} triangles, ${enFrancais(fichier.size / 1e6)} Mo.`;
+}
+
+// Le bloc « Repartir avec un fichier » : visible dans la scène de l'objet seulement, éteint tant que rien n'a poussé.
+function mettreAJourFichier() {
+  blocFichier.hidden = vue.numero !== SCENE_OBJET;
+  boutonTelecharger.disabled = enCalcul() || vue.module.mycelium_colonie_nb_segments() === 0;
+  boutonTelecharger.textContent = principal.donnees ? "Télécharger le réseau écrasé" : "Télécharger la colonie";
 }
 
 // Le bloc « Votre objet » : visible dans sa scène seulement ; à la fin, il dit si la colonie est morte près de sa spore.
@@ -1641,6 +1703,7 @@ function mettreAJourMesures() {
   mettreAJourPiece();
   mettreAJourObjet();
   mettreAJourObjetEcrase();
+  mettreAJourFichier();
 }
 
 // Une image : jouer les pas dus à la cadence (pour chaque étage montré, pas pour pas), allonger le dernier, tourner,
@@ -1780,6 +1843,7 @@ boutonEcraserObjet.addEventListener("click", ecraserObjet);
 boutonRemplirObjet.addEventListener("click", () => {
   if (vue.module && choisirColonieDeLObjet(false)) demarrer();
 });
+boutonTelecharger.addEventListener("click", telecharger);
 champFichier.addEventListener("change", () => {
   deposer(champFichier.files[0]);
   // Le même fichier, corrigé, peut se choisir de nouveau.

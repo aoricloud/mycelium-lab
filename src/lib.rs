@@ -61,6 +61,8 @@
 //! - [`ecrasement`] : le réseau de poutres d'une colonie en volume (ses segments, un pont par anastomose, la fonte des
 //!   poutres trop courtes, l'élagage des branches pendantes) et l'essai entre deux plaques qui en donne la raideur —
 //!   l'étape 30 (M4) : une couche à part, elle ne change rien au noyau de la colonie ;
+//! - [`fichier3d`] : des filaments en volume, enchaînés en tubes fermés et écrits en STL — l'étape 40 (marche 6) : une couche
+//!   à part, elle ne lit que des traits ;
 //! - [`nuage3d`] : la raideur selon la densité en volume : la densité d'une colonie dans sa cavité, le nuage de beaucoup
 //!   de colonies et ses comptes ; la droite est celle de [`nuage`] — l'étape 30 (M4) : une couche à part aussi ;
 //! - [`recherche`] : la recherche de variantes de la pièce écrasée (la spore, la nourriture, le moule) : une variante
@@ -75,6 +77,8 @@
 //!   25, 28, 31, 33, 36 et 38 — une couche à part, elle ne change rien au plan 2D ;
 //! - [`vitrine_cube`] : le cube de l'étape 18 piloté par des nombres seulement (choix de la scène, démarrage, pas,
 //!   cases, masse et empreinte), pour la page — une couche à part, elle ne change rien au plan 2D ;
+//! - [`vitrine_fichier3d`] : les filaments montrés, donnés trait par trait et rendus en fichier STL, pour la page de
+//!   l'étape 40 — une couche à part aussi ;
 //! - [`vitrine_objet3d`] : l'objet déposé, piloté par des nombres seulement (les octets d'un fichier donnés quatre par quatre,
 //!   la découpe, ses comptes, les cases rangée par rangée), pour la page de l'étape 38 — une couche à part aussi.
 
@@ -90,6 +94,7 @@ pub mod cube;
 pub mod direction3d;
 pub mod ecrasement;
 pub mod empreinte;
+pub mod fichier3d;
 pub mod grille;
 pub mod image;
 pub mod mesures;
@@ -114,5 +119,6 @@ pub mod tropisme;
 pub mod vitrine;
 pub mod vitrine_colonie3d;
 pub mod vitrine_cube;
+pub mod vitrine_fichier3d;
 pub mod vitrine_objet3d;
 pub mod voisinage;

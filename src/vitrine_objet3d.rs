@@ -37,6 +37,7 @@
 //! | 6    | [`ErreurObjet::SansTriangle`]                                                | 0                           |
 //! | 7    | [`ErreurObjet::TropMince`]                                                   | 0                           |
 //! | 8    | [`ErreurObjet::TropOuvert`]                                                  | le nombre de points douteux |
+//! | 9    | la découpe serait trop longue ([`trop_long`])                                | 0                           |
 //!
 //! Un refus laisse l'objet d'avant en place. Aucune fonction ne panique.
 
@@ -44,6 +45,7 @@ use std::sync::{Mutex, MutexGuard};
 
 use crate::objet3d::{
     COTE, COUCHES_A_ECRASER, Cases, ErreurObjet, OCTETS_MAX, Objet, REGLAGES, REGLAGES_A_ECRASER, decouper, lire_stl,
+    trop_long,
 };
 
 /// L'exemple : `scenarios/objets/champignon.stl` déjà découpé, pour que la page n'ait pas à le faire. Le format est celui de
@@ -71,6 +73,7 @@ struct VitrineObjet3d {
 struct Vu {
     triangles: u32,
     cote_de_case: f64,
+    origine: [f64; 3],
     aretes_ouvertes: u32,
     morceaux: u32,
 }
@@ -157,6 +160,9 @@ pub extern "C" fn mycelium_objet_decouper() -> u32 {
     let lus = lire_stl(&octets);
     // Les octets ne servent plus : leur mémoire est rendue avant la découpe.
     drop(octets);
+    if lus.as_ref().is_ok_and(|triangles| trop_long(triangles, COTE)) {
+        return 9;
+    }
     vitrine.retenir(lus.and_then(|triangles| decouper(&triangles, COTE)))
 }
 
@@ -186,6 +192,8 @@ fn lire_l_exemple(texte: &str) -> Option<(Cases, Vu)> {
     let vu = Vu {
         triangles: triangles.parse().ok()?,
         cote_de_case: cote_de_case.parse().ok()?,
+        // Le fichier du champignon n'est pas donné au visiteur : sa place n'y importe pas.
+        origine: [0.0; 3],
         aretes_ouvertes: aretes_ouvertes.parse().ok()?,
         morceaux: morceaux.parse().ok()?,
     };
@@ -200,6 +208,7 @@ impl VitrineObjet3d {
                 self.vu = Some(Vu {
                     triangles: en_u32(objet.triangles),
                     cote_de_case: objet.cote_de_case,
+                    origine: objet.origine,
                     aretes_ouvertes: en_u32(objet.aretes_ouvertes),
                     morceaux: en_u32(objet.morceaux),
                 });
@@ -298,6 +307,14 @@ pub extern "C" fn mycelium_objet_triangles() -> u32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn mycelium_objet_cote_de_case() -> f64 {
     verrou().vu.map_or(f64::NAN, |vu| vu.cote_de_case)
+}
+
+/// Une coordonnée du coin de la première case dans le repère du fichier découpé ici ([`Objet::origine`]) : `k` vaut 0, 1 ou 2
+/// pour `x`, `y` ou `z` ; `NaN` pour un autre `k`, ou si l'objet posé ne vient pas d'une découpe. Pour l'exemple : 0, et non le coin de
+/// son fichier.
+#[unsafe(no_mangle)]
+pub extern "C" fn mycelium_objet_origine(k: u32) -> f64 {
+    verrou().vu.and_then(|vu| vu.origine.get(k as usize).copied()).unwrap_or(f64::NAN)
 }
 
 /// Le nombre d'arêtes ouvertes du fichier découpé ici ([`Objet::aretes_ouvertes`]) ; 0 si la surface est fermée, ou si

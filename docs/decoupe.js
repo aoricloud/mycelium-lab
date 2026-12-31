@@ -7,8 +7,8 @@
 // ou de mémoire n'arrête que lui : la page le coupe après son délai de garde.
 //
 // Ce qu'il renvoie : `{ code, detail }` pour un refus, et pour un objet découpé (code 1) `{ code, dimensions, rangees,
-// cases, triangles, coteDeCase, aretesOuvertes, morceaux }`, où `rangees` a un mot de 32 bits par rangée de cases
-// (y rapide, puis z). En cas d'erreur : `{ erreur }`, le texte de l'erreur.
+// cases, triangles, coteDeCase, origine, aretesOuvertes, morceaux }`, où `rangees` a un mot de 32 bits par rangée de cases
+// (y rapide, puis z), et `origine` le coin de la première case dans le repère du fichier. En cas d'erreur : `{ erreur }`, le texte de l'erreur.
 
 self.onmessage = async (evenement) => {
   const { module, fichier } = evenement.data;
@@ -42,6 +42,7 @@ self.onmessage = async (evenement) => {
       cases: m.mycelium_objet_cases() >>> 0,
       triangles: m.mycelium_objet_triangles() >>> 0,
       coteDeCase: m.mycelium_objet_cote_de_case(),
+      origine: [0, 1, 2].map((k) => m.mycelium_objet_origine(k)),
       aretesOuvertes: m.mycelium_objet_aretes_ouvertes() >>> 0,
       morceaux: m.mycelium_objet_morceaux() >>> 0,
     });
