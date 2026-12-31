@@ -385,7 +385,9 @@
   #exemple { width: 100%; margin-top: 0.8rem; }
   #ecraser-objet { width: 100%; margin-bottom: 0.2rem; }
   #remplir-objet { width: 100%; margin-bottom: 0.8rem; }
+  #telecharger { width: 100%; }
   #etat-objet, #etat-objet-ecrase { margin-bottom: 0.6rem; }
+  #etat-fichier { overflow-wrap: anywhere; }
   #nom-objet { overflow-wrap: anywhere; }
   .choix { margin-top: clamp(1rem, 2.5vw, 1.75rem); }
   .choix .note { max-width: 78ch; }
@@ -405,6 +407,7 @@
     soudent. Puis quatre moules, que la colonie remplit en partie : une boule, un anneau, une brique creuse et un
     labyrinthe. Puis une pièce, que l'on écrase entre deux plaques pour lire sa raideur. Enfin, à côté d'elle, une pièce
     choisie dans une recherche pour sa raideur. Et un objet à vous : déposez un fichier STL, la colonie pousse dedans.
+    Vous repartez avec elle dans un fichier.
     Faites tourner le cube à la souris ou au doigt.</p>
 
   <div class="atelier">
@@ -510,6 +513,25 @@
           nourriture, elle laisse des filaments de longueur nulle, que le calcul refuse presque toujours. Celle qu'on écrase avance
           à plus grands pas et soude ses filaments entre eux. Elle remplit moins : environ la moitié des cases dans le
           champignon.</p>
+      </section>
+
+      <section class="bloc" id="bloc-fichier" hidden>
+        <h2>Repartir avec un fichier</h2>
+        <p class="description">Les filaments que montre le dessin, en volume, dans un fichier STL, essayé dans Blender, pas à
+          l'impression. Il est
+          fait dans votre navigateur, à l'échelle et à la place de votre objet : ouvrez les deux fichiers ensemble, la colonie se
+          pose sur l'objet (sur son plus grand morceau, s'il en a plusieurs) et le déborde par endroits. Le champignon de
+          l'exemple, lui, est posé à l'origine.</p>
+        <button class="principal" id="telecharger" type="button">Télécharger la colonie</button>
+        <p class="etat" id="etat-fichier" role="status"></p>
+        <p class="note">Avant l'écrasement, c'est toute la colonie montrée. Après, c'est le réseau écrasé : la colonie sans ses
+          bouts qui pendent, telle qu'elle était avant que la plaque descende. Les couleurs n'y sont pas : un fichier STL n'en
+          a pas.</p>
+        <p class="note">Chaque filament est un tube à six côtés, épais de 0,3 case : un choix, pour qu'on les voie. Les tubes se
+          recouvrent : ce n'est pas une seule surface. Les filaments poussent dans
+          des cases qui débordent de l'objet, et les tubes aussi : jusqu'à près d'une case et demie dans nos essais, surtout le long
+          d'une paroi mince. Sur six formes, à la graine 1, le fichier fait de 11 à 95 Mo pour la colonie qui remplit l'objet, de 4
+          à 17 Mo pour le réseau écrasé.</p>
       </section>
 
       <section class="bloc" id="bloc-piece" hidden>
